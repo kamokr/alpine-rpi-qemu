@@ -1,9 +1,5 @@
 #!/bin/env bash
 
-# requires:
-# mtools (sudo apt install mtools)
-# device-tree-compiler
-
 set -euo pipefail
 
 ARCH="aarch64"
