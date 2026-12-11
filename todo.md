@@ -1,5 +1,3 @@
-Yes, you don't need it. `setup-alpine` only runs a series of `setup-*` helper scripts in order, and your script calls the ones you need:
-
 | setup-alpine step | your setup.sh |
 |---|---|
 | network interfaces, DNS | written by hand ✔ |
