@@ -15,11 +15,7 @@ python3 app.py
 - Start the app full-screen with `window.showFullScreen()`.
 - Check that `/dev/fb0` exists first. It should, because you already see the console on HDMI.
 
-**Input:** `run.sh` only adds a keyboard. For a mouse, add one more line to the QEMU command:
-```
--device usb-tablet \
-```
-`usb-tablet` makes the pointer follow your real mouse in the QEMU window, which works better than `usb-mouse`. Qt reads it through `evdevmouse`, or through `evdevtouch` if the pointer doesn't move.
+**Input:** `run.sh` adds a keyboard and a mouse (`-device usb-tablet`). `usb-tablet` makes the pointer follow your real mouse in the QEMU window, which works better than `usb-mouse`. Qt reads it through `evdevmouse`, or through `evdevtouch` if the pointer doesn't move.
 
 **Text console showing through:** `tty1` stays active underneath, so a blinking cursor and kernel messages can appear on top of the app. You can either:
 - Run `echo 0 > /sys/class/graphics/fbcon/cursor_blink` and `setterm -cursor off > /dev/tty1` before starting the app.

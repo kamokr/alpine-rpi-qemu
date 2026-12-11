@@ -328,8 +328,8 @@ Differences from the C version:
 
 - Click the buttons with the mouse, or use the keyboard: Tab moves between buttons,
   Enter presses the focused one, Esc quits.
-- Mouse clicks need a pointer device in QEMU: add `-device usb-tablet` to the QEMU
-  command in `run.sh`.
+- In QEMU the mouse is `-device usb-tablet`, which `run.sh` adds: the pointer
+  follows your real mouse in the QEMU window.
 - While the demo runs, the text console on the screen is paused: it draws nothing
   and ignores the keyboard. It comes back when the demo exits, including on Ctrl-C.
   Run the demo over SSH or the serial console, so you can still stop it if needed.

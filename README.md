@@ -66,7 +66,7 @@ To start over, delete everything `run.sh` created and run it again:
 - On every start, patches the device tree for QEMU:
   - disables Bluetooth, so its driver leaves the serial port alone;
   - enables the DWC2 USB controller, which QEMU emulates (the real Pi 4 uses PCIe
-    USB, which QEMU does not), needed for the USB keyboard and network;
+    USB, which QEMU does not), needed for the USB keyboard, mouse and network;
   - adds the upper 1 GiB of RAM, which QEMU leaves out (without it the guest sees
     only ~0.9 GiB of the 2 GiB).
 - Boots QEMU with 4 cores and 2 GiB of RAM, console on both serial and screen.
@@ -88,7 +88,7 @@ run `lbu commit` after any later change you want to keep.
 
 | What | Where |
 |---|---|
-| Screen and keyboard | QEMU GTK window |
+| Screen, keyboard and mouse | QEMU GTK window |
 | Serial console | the terminal running `run.sh` |
 | SSH | `localhost:2221`, key `data/id_ed25519` |
 | QEMU monitor | `telnet localhost 4444` |

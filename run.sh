@@ -89,7 +89,7 @@ make_qemu_dtb() {
  * Enable the DWC OTG USB controller. On a real Pi 4 USB goes through
  * PCIe (VL805), which QEMU does not emulate, so this node is disabled
  * by default. QEMU's raspi4b emulates the DWC2 controller instead,
- * needed for -device usb-net (SSH) and usb-kbd.
+ * needed for -device usb-net (SSH), usb-kbd and usb-tablet.
  */
         __overlay__ {
             status = "okay";
@@ -251,6 +251,7 @@ qemu-system-aarch64 \
   -drive "file=${DISK},if=sd,index=0,format=qcow2" \
   -usb \
   -device usb-kbd \
+  -device usb-tablet \
   -netdev "user,id=net0,hostfwd=tcp::${SSH_PORT}-:22" \
   -device usb-net,netdev=net0 \
   -rtc base=utc,clock=host
