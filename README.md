@@ -105,6 +105,10 @@ a real SD card. Save and shut down the guest first (`lbu commit -d`, then `power
 sudo dd if=data/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # erases sdX
 ```
 
+To check the image in QEMU before writing it, run `./run-image.sh` (not while `run.sh`
+is running: both use the same ports). `./ssh.sh` connects to it as usual. The card shows
+up as `mmcblk0`, as on a real Pi, and nothing the guest writes is saved to the image.
+
 The card is `mmcblk1` in QEMU but `mmcblk0` on a real Pi 4, so the script renames it in
 the saved config and in `setup.sh`, in the image only. It needs `python3`, but not root.
 The image contains the guest's SSH host keys, so don't publish it.
