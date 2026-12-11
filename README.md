@@ -95,6 +95,20 @@ run `lbu commit` after any later change you want to keep.
 | SSH | `localhost:2221`, key `data/id_ed25519` |
 | QEMU monitor | `telnet localhost 4444` |
 
+## SD card image for a real Pi 4
+
+`make-image.sh` turns the QEMU disk, with everything saved by `lbu`, into an image for
+a real SD card. Save and shut down the guest first (`lbu commit -d`, then `poweroff`):
+
+```sh
+./make-image.sh            # writes data/sdcard.img
+sudo dd if=data/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # erases sdX
+```
+
+The card is `mmcblk1` in QEMU but `mmcblk0` on a real Pi 4, so the script renames it in
+the saved config and in `setup.sh`, in the image only. It needs `python3`, but not root.
+The image contains the guest's SSH host keys, so don't publish it.
+
 ## Notes and limitations
 
 - Emulation is slow: everything runs on QEMU's software CPU (TCG).

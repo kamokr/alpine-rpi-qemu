@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Build a raw SD card image for a real Raspberry Pi 4 from the QEMU disk.
+# Usage: ./make-image.sh [output.img]     (default: data/sdcard.img)
+# Needs no root. The QEMU disk is only read; shut the guest down first.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DATA="$SCRIPT_DIR/data"
+DISK="$DATA/alpine.aarch64.qcow2"
+
+step() {
+	echo "*** $*"
+}
+
+die() {
+	echo "ERROR: $*" >&2
+	exit 1
+}
+
+case "${1:-}" in
+	-*)
+		echo "Usage: $0 [output.img]" >&2
+		exit 1
+		;;
+esac
+OUT="${1:-$DATA/sdcard.img}"
+
+for cmd in qemu-img partx mcopy mdir python3; do
+	command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
+done
+[ -f "$DISK" ] || die "$DISK not found, run ./run.sh first"
+if [ -e "$OUT" ]; then
+	[ -f "$OUT" ] || die "$OUT is not a regular file (write the image to a card with dd afterwards)"
+	[ ! "$OUT" -ef "$DISK" ] || die "output is the QEMU disk itself"
+fi
+
+# Build in .part first so an interrupted run never leaves a broken image
+PART="$OUT.part"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK" "$PART"' EXIT
+umask 077   # the image contains the guest's SSH host keys
+
+# QEMU locks the disk while the guest runs; a copy taken then could be corrupt
+if ! qemu-img info "$DISK" >/dev/null 2>"$WORK/err"; then
+	cat "$WORK/err" >&2
+	die "cannot open the disk. If the guest is running: 'lbu commit -d', then 'poweroff'"
+fi
+
+step "Converting $DISK to a raw image"
+qemu-img convert -p -f qcow2 -O raw "$DISK" "$PART"
+
+FAT="$PART@@$(( $(partx -g -o START -n 1 "$PART") * 512 ))"
+
+# The SD card is mmcblk1 in QEMU but mmcblk0 on a real Pi 4 (device tree alias
+# mmc0 = emmc2). Rename it in setup.sh and in the config saved by lbu
+# (fstab, lbu.conf, apk repositories and cache link).
+step "Renaming mmcblk1 to mmcblk0 in the saved config"
+mcopy -n -m -i "$FAT" ::setup.sh "$WORK/setup.sh"
+sed -i 's/mmcblk1/mmcblk0/g' "$WORK/setup.sh"
+mcopy -o -m -i "$FAT" "$WORK/setup.sh" ::setup.sh
+
+mdir -b -i "$FAT" ::/ | tr -d '\r' | grep '\.apkovl\.tar\.gz$' > "$WORK/overlays" || true
+if [ ! -s "$WORK/overlays" ]; then
+	step "WARNING: no saved config (setup.sh not run, or no 'lbu commit'); run setup.sh on the Pi"
+fi
+while read -r ovl; do
+	mcopy -n -m -i "$FAT" "$ovl" "$WORK/in.tar.gz" </dev/null
+	# Edit the archive directly: unpacking without root would lose file owners
+	python3 -I - "$WORK/in.tar.gz" "$WORK/out.tar.gz" <<'EOF'
+import io, sys, tarfile
+
+OLD, NEW = "mmcblk1", "mmcblk0"
+with tarfile.open(sys.argv[1]) as src, tarfile.open(sys.argv[2], "w:gz", format=src.format) as dst:
+    for m in src:
+        if m.issym() and OLD in m.linkname:
+            print(f"    {m.name} (link)")
+            m.linkname = m.linkname.replace(OLD, NEW)
+            m.pax_headers.pop("linkpath", None)
+        if not m.isreg():
+            dst.addfile(m)
+            continue
+        data = src.extractfile(m).read()
+        if OLD.encode() in data and b"\0" not in data:
+            print(f"    {m.name}")
+            data = data.replace(OLD.encode(), NEW.encode())
+            m.size = len(data)
+        dst.addfile(m, io.BytesIO(data))
+EOF
+	mcopy -o -i "$FAT" "$WORK/out.tar.gz" "$ovl" </dev/null
+	rm -f "$WORK/in.tar.gz" "$WORK/out.tar.gz"
+done < "$WORK/overlays"
+
+mv "$PART" "$OUT"
+
+step "Done: $OUT"
+cat <<EOF
+Write it to an SD card of 4 GB or more (this ERASES the card; find it with lsblk):
+  sudo dd if="$OUT" of=/dev/sdX bs=4M conv=fsync status=progress
+The image contains SSH host keys: don't publish it.
+EOF
