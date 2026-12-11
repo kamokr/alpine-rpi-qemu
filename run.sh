@@ -18,7 +18,7 @@ mkdir -p "$DATA"
 SSH_PORT="2221"
 IMG_NAME="alpine-rpi-$VERSION-$ARCH.img"
 IMG="$DATA/$IMG_NAME"
-URL_DISTR="https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/$ARCH/$IMG_NAME.gz"
+URL_DISTR="https://dl-cdn.alpinelinux.org/alpine/v${VERSION%.*}/releases/$ARCH/$IMG_NAME.gz"   # 3.25.0 -> v3.25
 KERNEL="$DATA/vmlinuz-rpi"
 INITRD="$DATA/initramfs-rpi"
 DTB="$DATA/bcm2711-rpi-4-b.dtb"

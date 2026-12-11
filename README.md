@@ -1,0 +1,111 @@
+# alpine-rpi-qemu
+
+Set up a diskless Alpine Linux image for Raspberry Pi using QEMU.
+
+`run.sh` downloads the official Alpine Raspberry Pi image, prepares it for QEMU's
+emulated Raspberry Pi 4 (`raspi4b`) and boots it. `setup.sh`, run once inside the
+guest, configures networking, NTP, package repositories and key-only SSH, and saves
+everything to the SD card with `lbu`. No Raspberry Pi hardware is needed.
+
+Currently supported: Raspberry Pi 4 (aarch64). Other models are planned.
+
+## Requirements
+
+A Linux host (tested on Debian 13 under WSL2) with:
+
+```sh
+sudo apt install wget gzip util-linux mtools qemu-utils qemu-system-arm \
+                 device-tree-compiler openssh-client
+```
+
+`run.sh` checks for every tool it needs before it starts. QEMU opens a GTK window
+for the emulated HDMI screen.
+
+## Quick start
+
+1. Build the disk and boot the guest:
+
+   ```sh
+   ./run.sh
+   ```
+
+   The first run downloads the image (into `data/`), builds the disk and generates an
+   SSH key pair. Later runs boot the existing disk.
+
+2. Log in as `root` (no password) on the QEMU window or in the terminal running
+   `run.sh` (serial console), then run the setup script from the boot partition:
+
+   ```sh
+   sh /media/mmcblk1p1/setup.sh
+   ```
+
+3. From the host, connect over SSH:
+
+   ```sh
+   ./ssh.sh
+   # or: ssh -i data/id_ed25519 -p 2221 root@localhost
+   ```
+
+To start over, delete everything `run.sh` created and run it again:
+
+```sh
+./run.sh clean
+./run.sh
+```
+
+## What `run.sh` does
+
+- Downloads `alpine-rpi-<version>-aarch64.img.gz` and extracts the kernel, initramfs
+  and Pi 4 device tree from the boot partition.
+- Grows the image to a power-of-two size (QEMU's SD card needs this) and grows the
+  FAT boot partition to fill it.
+- Enables `dtoverlay=disable-bt` in `usercfg.txt`.
+- Generates `data/id_ed25519`, then copies its public key (as `authorized_keys`)
+  and `setup.sh` to the boot partition.
+- Converts the image to `data/alpine.aarch64.qcow2`.
+- On every start, patches the device tree for QEMU:
+  - disables Bluetooth, so its driver leaves the serial port alone;
+  - enables the DWC2 USB controller, which QEMU emulates (the real Pi 4 uses PCIe
+    USB, which QEMU does not), needed for the USB keyboard and network;
+  - adds the upper 1 GiB of RAM, which QEMU leaves out (without it the guest sees
+    only ~0.9 GiB of the 2 GiB).
+- Boots QEMU with 4 cores and 2 GiB of RAM, console on both serial and screen.
+
+## What `setup.sh` does
+
+| Step | Details |
+|---|---|
+| Network | `usb0` with static `10.0.2.15` for QEMU (see below), DNS `10.0.2.3`; `eth0` with DHCP for a real Pi |
+| Clock | one-shot NTP sync, then BusyBox `ntpd` at boot (the Pi has no RTC) |
+| Persistence | `setup-lbu` on the boot partition (`mmcblk1p1`) |
+| Packages | first mirror plus community repository, package cache on the SD card |
+| SSH | OpenSSH, key login only; root allowed with a key, passwords disabled |
+
+It ends with `lbu commit -d`. In diskless mode the root filesystem lives in RAM, so
+run `lbu commit` after any later change you want to keep.
+
+## Connecting
+
+| What | Where |
+|---|---|
+| Screen and keyboard | QEMU GTK window |
+| Serial console | the terminal running `run.sh` |
+| SSH | `localhost:2221`, key `data/id_ed25519` |
+| QEMU monitor | `telnet localhost 4444` |
+
+## Notes and limitations
+
+- Emulation is slow: everything runs on QEMU's software CPU (TCG).
+- QEMU emulates no GPU, so graphics go through the plain framebuffer (`/dev/fb0`).
+  See [qt5.md](qt5.md) for running a PyQt5 app on it.
+- QEMU's `raspi4b` supports at most 2 GiB of RAM.
+- The guest uses a static address because its USB network device gets a random MAC
+  on every boot. With DHCP, a reboot inside the guest would get a new address, and
+  QEMU's SSH port forward (fixed to `10.0.2.15`) would stop working.
+- On a real Pi the wired port `eth0` gets its address by DHCP. The `usb0` settings
+  are only used in QEMU, and the fixed DNS server `10.0.2.3` is replaced when DHCP
+  on `eth0` supplies one.
+- `setup.sh` is copied to the disk only when the disk is built. After editing it,
+  run `./run.sh clean` or copy the new version into the guest yourself.
+- `data/` holds the downloaded image, the disk and the SSH private key. It is
+  listed in `.gitignore`; keep it out of the repository.
