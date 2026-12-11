@@ -252,7 +252,7 @@ qemu-system-aarch64 \
   -kernel "$KERNEL" \
   -initrd "$INITRD" \
   -dtb "$DTB_QEMU" \
-  -append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 logo.nologo" \
+  -append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 modloop_verify=no logo.nologo" \
   -display gtk \
   -serial stdio \
   -monitor telnet:127.0.0.1:4444,server,nowait \
