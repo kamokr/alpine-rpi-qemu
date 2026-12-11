@@ -1,0 +1,76 @@
+#!/bin/sh
+
+# 1. Configure the interfaces
+cat > /etc/network/interfaces <<'EOF'
+auto lo
+iface lo inet loopback
+
+# Static, not DHCP: usb0 gets a random MAC each boot, so QEMU's DHCP hands out
+# 10.0.2.16, .17, ... after a guest reboot, while the SSH port forward always
+# targets 10.0.2.15. 10.0.2.2 = QEMU gateway, 10.0.2.3 = QEMU DNS.
+auto usb0
+iface usb0 inet static
+	address 10.0.2.15/24
+	gateway 10.0.2.2
+
+auto eth0
+iface eth0 inet dhcp
+EOF
+echo "nameserver 10.0.2.3" > /etc/resolv.conf
+
+# 2. Start the networking service at boot
+rc-update add networking boot
+
+# 3. Bring it up now (optional)
+rc-service networking start
+
+# 3a. Set the clock (no RTC on the Pi): one-shot sync now, then keep ntpd running
+timeout 30 ntpd -d -q -n -p pool.ntp.org || echo "NTP sync failed, continuing"
+setup-ntp busybox       # enables + starts the busybox ntpd service (default runlevel)
+# setup-ntp chrony
+date
+
+setup-lbu mmcblk1p1
+
+# 4. Save the config to the SD card so it survives a reboot
+# lbu commit -d
+
+# 5. Setup repositories
+setup-apkrepos -c -1    # -1: pick the first mirror (dl-cdn), -c: also enable community
+apk update
+
+setup-apkcache /media/mmcblk1p1/cache   # or: mkdir -p /media/mmcblk1p1/cache && ln -s /media/mmcblk0p1/cache /etc/apk/cache
+apk cache sync                          # copy already-installed packages into it
+# lbu commit -d                           # save repositories + world to the SD card
+
+apk add openssh
+
+# 6. SSH: key login only. run.sh put the public key on the boot partition.
+KEYS=/media/mmcblk1p1/authorized_keys
+if [ ! -s "$KEYS" ]; then
+	echo "ERROR: $KEYS missing, refusing to disable password login" >&2
+	exit 1
+fi
+install -d -m 700 /root/.ssh
+install -m 600 "$KEYS" /root/.ssh/authorized_keys
+lbu include /root/.ssh   # lbu saves only /etc by default
+
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/10-key-only.conf <<'EOF'
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+AuthenticationMethods publickey
+EOF
+# sshd uses the first value it reads, so the drop-in must be included at the top
+if ! grep -q '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+	sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+fi
+ssh-keygen -A           # create missing host keys (in /etc/ssh, saved by lbu commit)
+sshd -t && rc-service sshd restart
+
+rc-update add sshd default
+
+apk add nano
+lbu commit -d
