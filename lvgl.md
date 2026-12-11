@@ -6,7 +6,8 @@ Wayland or GPU needed. That makes it much lighter than Qt, and it works on QEMU'
 emulated Pi 4, which has only a plain framebuffer.
 
 This example matches the one in [qt5.md](qt5.md): a clock, a counter button and a
-Quit button. It uses LVGL 9.6.0.
+Quit button. It uses LVGL 9.6.0. [lvgl-python.md](lvgl-python.md) has the same
+example in Python.
 
 ## Build
 
