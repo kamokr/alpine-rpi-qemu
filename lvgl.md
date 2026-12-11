@@ -179,6 +179,7 @@ int main(void)
     lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, 40, 0);
+    lv_obj_set_style_pad_all(row, 12, 0);    /* room for the focus outline, drawn outside the buttons */
     lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -40);
     add_button(row, "Press me", press_cb);
     add_button(row, "Quit", quit_cb);
