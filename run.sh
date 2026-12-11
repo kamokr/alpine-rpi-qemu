@@ -179,17 +179,25 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 		while [ "$POW2" -lt "$SIZE" ]; do
 			POW2=$(( POW2 * 2 ))
 		done
-		POW2=$((1024 * 1024 * 1024 )) # override with 1 GB
+		# Override: 1 GiB boot partition + 1 GiB storage partition = 2 GiB
+		BOOT_END=$(( 1024 * 1024 * 1024 ))   # boot partition ends (storage starts) here
+		POW2=$(( 2 * BOOT_END ))
 		step "Resizing disk to $(( POW2 / 1024 / 1024 )) MiB (SD card size must be a power of 2)"
 		truncate -s "$POW2" "$IMG"
 
-		# Grow the boot partition and its FAT filesystem to fill the disk.
+		# Grow the boot partition and its FAT filesystem to end at 1 GiB.
 		# FAT can't be grown in place without root, so save the files,
 		# enlarge the partition, reformat it as FAT32 and copy the files back.
-		step "Growing boot partition and filesystem to fill the disk"
+		step "Growing boot partition and filesystem to $(( BOOT_END / 1024 / 1024 )) MiB"
 		mkdir "$WORK/boot"
 		mcopy -s -p -m -i "$IMG@@$OFFSET" '::*' "$WORK/boot/"
-		echo ',+,c' | sfdisk -q --no-reread -N 1 "$IMG"
+		echo ",$(( (BOOT_END - OFFSET) / 512 )),c" | sfdisk -q --no-reread -N 1 "$IMG"
+
+		# Second partition (Linux) fills the rest of the disk. It is left
+		# unformatted here: setup.sh formats it as f2fs inside the guest
+		# (no mkfs.f2fs or root needed on the host) and mounts it at /mnt/storage0.
+		step "Adding storage partition (formatted as f2fs by setup.sh)"
+		echo "$(( BOOT_END / 512 )),+,83" | sfdisk -q --no-reread --append "$IMG"
 		SECTORS=$(partx -g -o SECTORS -n 1 "$IMG")
 		mformat -i "$IMG@@$OFFSET" -T "$SECTORS" -h 255 -s 63 -H $(( OFFSET / 512 )) -F -v PIBOOT ::
 		(shopt -s dotglob; mcopy -s -p -m -i "$IMG@@$OFFSET" "$WORK/boot/"* ::/)

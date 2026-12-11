@@ -57,8 +57,9 @@ To start over, delete everything `run.sh` created and run it again:
 
 - Downloads `alpine-rpi-<version>-aarch64.img.gz` and extracts the kernel, initramfs
   and Pi 4 device tree from the boot partition.
-- Grows the image to a power-of-two size (QEMU's SD card needs this) and grows the
-  FAT boot partition to fill it.
+- Grows the image to 2 GiB (QEMU's SD card size must be a power of two): the FAT
+  boot partition grows to 1 GiB, and a second 1 GiB partition is added for storage
+  (`setup.sh` formats it as f2fs).
 - Enables `dtoverlay=disable-bt` in `usercfg.txt`.
 - Generates `data/id_ed25519`, then copies its public key (as `authorized_keys`)
   and `setup.sh` to the boot partition.
@@ -78,6 +79,7 @@ To start over, delete everything `run.sh` created and run it again:
 | Network | `usb0` with static `10.0.2.15` for QEMU (see below), DNS `10.0.2.3`; `eth0` with DHCP for a real Pi |
 | Clock | one-shot NTP sync, then BusyBox `ntpd` at boot (the Pi has no RTC) |
 | Persistence | `setup-lbu` on the boot partition (`mmcblk1p1`) |
+| Storage | formats `mmcblk1p2` as f2fs (only if it has no filesystem yet) and mounts it at `/mnt/storage0` at boot |
 | Packages | first mirror plus community repository, package cache on the SD card |
 | SSH | OpenSSH, key login only; root allowed with a key, passwords disabled |
 
