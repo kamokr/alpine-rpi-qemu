@@ -39,6 +39,9 @@ for the emulated HDMI screen.
    sh /media/mmcblk0p1/setup.sh
    ```
 
+   To choose the hostname, time zone, users and so on, use `setup2.sh` instead
+   (see [below](#configurable-setup-setup2sh)).
+
 3. From the host, connect over SSH:
 
    ```sh
@@ -62,7 +65,7 @@ To start over, delete everything `run.sh` created and run it again:
   (`setup.sh` formats it as f2fs).
 - Enables `dtoverlay=disable-bt` in `usercfg.txt`.
 - Generates `data/id_ed25519`, then copies its public key (as `authorized_keys`)
-  and `setup.sh` to the boot partition.
+  and `setup.sh`, `setup2.sh` and `alpine.cfg` to the boot partition.
 - Converts the image to `data/alpine.aarch64.qcow2`.
 - On every start, patches the device tree for QEMU:
   - disables Bluetooth, so its driver leaves the serial port alone;
@@ -87,6 +90,34 @@ To start over, delete everything `run.sh` created and run it again:
 
 It ends with `lbu commit -d`. In diskless mode the root filesystem lives in RAM, so
 run `lbu commit` after any later change you want to keep.
+
+## Configurable setup: `setup2.sh`
+
+`setup2.sh` does the same as `setup.sh`, but takes its settings from `alpine.cfg`. Edit
+`alpine.cfg` before building the disk, then run this in the guest instead of `setup.sh`:
+
+```sh
+sh /media/mmcblk0p1/setup2.sh            # or: setup2.sh <other config file>
+```
+
+With the default `alpine.cfg` the result is the same as with `setup.sh`. The file uses the
+option names of a `setup-alpine` answer file (`HOSTNAMEOPTS`, `TIMEZONEOPTS`, `USEROPTS`,
+...), described in its comments, plus three of its own:
+
+| Option | Meaning |
+|---|---|
+| `SSHKEYONLY` | `yes`: SSH login with a key only, passwords disabled |
+| `PACKAGESOPTS` | packages to install |
+| `STORAGEOPTS` | storage partition and its mount point |
+
+Differences from `setup-alpine`:
+
+- It never asks: an option that is `none`, empty or missing is skipped.
+- It doesn't set a root password, so console login stays without one.
+- It sets up diskless systems only, so `DISKOPTS` must be `none`.
+
+It stops at the first serious error, before saving anything to the SD card. After
+changing the config you can run it again; an existing user or storage filesystem is kept.
 
 ## Connecting
 
@@ -150,7 +181,8 @@ qemu-img convert -O qcow2 data/sdcard.img data/alpine.aarch64.qcow2
 - On a real Pi the wired port `eth0` gets its address by DHCP. The `usb0` settings
   are only used in QEMU, and the fixed DNS server `10.0.2.3` is replaced when DHCP
   on `eth0` supplies one.
-- `setup.sh` is copied to the disk only when the disk is built. After editing it,
-  run `./run.sh clean` or copy the new version into the guest yourself.
+- `setup.sh`, `setup2.sh` and `alpine.cfg` are copied to the disk only when the disk is
+  built. After editing them, run `./run.sh clean` or copy the new versions into the
+  guest yourself.
 - `data/` holds the downloaded image, the disk and the SSH private key. It is
   listed in `.gitignore`; keep it out of the repository.
