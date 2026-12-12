@@ -243,16 +243,6 @@ To change it on a card already in use, edit the file on its boot partition and r
 The script needs `python3`, but not root. The image contains the guest's SSH host keys,
 so don't publish it.
 
-Disks made by older versions of `run.sh` have the SD card saved as `mmcblk1` and won't
-boot correctly with the current one. `make-image.sh` fixes the name in the image, so
-convert the image back to update such a disk:
-
-```sh
-./make-image.sh
-mv data/alpine.aarch64.qcow2 data/alpine.aarch64.qcow2.old
-qemu-img convert -O qcow2 data/sdcard.img data/alpine.aarch64.qcow2
-```
-
 ## Notes and limitations
 
 - Emulation is slow: everything runs on QEMU's software CPU (TCG).

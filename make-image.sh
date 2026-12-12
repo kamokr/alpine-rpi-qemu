@@ -53,14 +53,6 @@ qemu-img convert -p -f qcow2 -O raw "$DISK" "$PART"
 
 FAT="$PART@@$(( $(partx -g -o START -n 1 "$PART") * 512 ))"
 
-# Only for disks made before run.sh named the SD card mmcblk0 (it was mmcblk1):
-# rename it in setup.sh and in the config saved by lbu (fstab, lbu.conf, apk
-# repositories and cache link). Newer disks have nothing to rename.
-step "Renaming any old mmcblk1 to mmcblk0 in the saved config"
-mcopy -n -m -i "$FAT" ::setup.sh "$WORK/setup.sh"
-sed -i 's/mmcblk1/mmcblk0/g' "$WORK/setup.sh"
-mcopy -o -m -i "$FAT" "$WORK/setup.sh" ::setup.sh
-
 # Show the kernel and initramfs messages at boot. QEMU doesn't read cmdline.txt.
 step "Removing 'quiet' from cmdline.txt"
 mcopy -n -m -i "$FAT" ::cmdline.txt "$WORK/cmdline.txt"
@@ -73,11 +65,11 @@ if [ -f "$USERCFG" ]; then
 	mcopy -o -i "$FAT" "$USERCFG" ::usercfg.txt
 fi
 
-# In the saved config, also remove the login on QEMU's serial console: Alpine's
+# Remove the login on QEMU's serial console from the saved config: Alpine's
 # initramfs adds it to inittab for console=ttyAMA1, and lbu saves it. On a real Pi
 # Bluetooth uses that port, so getty would fail again and again. If the Pi's own
 # cmdline.txt has a serial console, the initramfs adds the login for it.
-step "Cleaning up the saved config for a real Pi"
+step "Removing the QEMU serial login from the saved config"
 mdir -b -i "$FAT" ::/ | tr -d '\r' | grep '\.apkovl\.tar\.gz$' > "$WORK/overlays" || true
 if [ ! -s "$WORK/overlays" ]; then
 	step "WARNING: no saved config (setup.sh not run, or no 'lbu commit'); run setup.sh on the Pi"
@@ -88,28 +80,14 @@ while read -r ovl; do
 	python3 -I - "$WORK/in.tar.gz" "$WORK/out.tar.gz" <<'EOF'
 import io, re, sys, tarfile
 
-OLD, NEW = "mmcblk1", "mmcblk0"
 INITTAB_GETTY = re.compile(rb"^(?:# enable login on alternative console\n)?ttyAMA1:.*\n?", re.M)
 with tarfile.open(sys.argv[1]) as src, tarfile.open(sys.argv[2], "w:gz", format=src.format) as dst:
     for m in src:
-        if m.issym() and OLD in m.linkname:
-            print(f"    {m.name} (link)")
-            m.linkname = m.linkname.replace(OLD, NEW)
-            m.pax_headers.pop("linkpath", None)
-        if not m.isreg():
-            dst.addfile(m)
+        if m.name != "etc/inittab":
+            dst.addfile(m, src.extractfile(m) if m.isreg() else None)
             continue
-        data = src.extractfile(m).read()
-        if m.name == "etc/inittab":
-            new = INITTAB_GETTY.sub(b"", data)
-            if new != data:
-                print(f"    {m.name} (serial login)")
-                data = new
-                m.size = len(data)
-        if OLD.encode() in data and b"\0" not in data:
-            print(f"    {m.name}")
-            data = data.replace(OLD.encode(), NEW.encode())
-            m.size = len(data)
+        data = INITTAB_GETTY.sub(b"", src.extractfile(m).read())
+        m.size = len(data)
         dst.addfile(m, io.BytesIO(data))
 EOF
 	mcopy -o -i "$FAT" "$WORK/out.tar.gz" "$ovl" </dev/null
