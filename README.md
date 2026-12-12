@@ -1,11 +1,19 @@
 # alpine-rpi-qemu
 
-Set up a diskless Alpine Linux image for Raspberry Pi using QEMU.
+Build a bootable SD card image of Alpine Linux for the Raspberry Pi, already configured
+and ready to write to a card. The system is set up and tested in QEMU, so you don't need
+a Raspberry Pi until the image is done.
 
-`run.sh` downloads the official Alpine Raspberry Pi image, prepares it for QEMU's
-emulated Raspberry Pi 4 (`raspi4b`) and boots it. `setup.sh`, run once inside the
-guest, configures networking, NTP, package repositories and key-only SSH, and saves
-everything to the SD card with `lbu`. No Raspberry Pi hardware is needed.
+1. `run.sh` downloads the official Alpine Raspberry Pi image, prepares it for QEMU's
+   emulated Raspberry Pi 4 (`raspi4b`) and boots it.
+2. `setup.sh`, run once inside the guest, configures networking, NTP, package
+   repositories, key-only SSH and more, using the settings in `alpine.cfg`. It saves
+   everything to the emulated SD card with `lbu`.
+3. `make-image.sh` turns the result into an
+   [image for a real SD card](#sd-card-image-for-a-real-pi-4).
+
+The system is diskless: it runs from RAM and loads its saved configuration from the SD
+card at boot.
 
 Currently supported: Raspberry Pi 4 (aarch64). Other models are planned.
 
@@ -55,6 +63,22 @@ for the emulated HDMI screen.
    ./ssh.sh
    # or: ssh -i data/id_ed25519 -p 2221 root@localhost
    ```
+
+5. Build the SD card image. In the guest, save any later changes and shut down:
+
+   ```sh
+   lbu commit -d
+   poweroff
+   ```
+
+   Then, on the host:
+
+   ```sh
+   ./make-image.sh            # writes data/sdcard.img
+   ```
+
+   See [below](#sd-card-image-for-a-real-pi-4) for how to check the image and write it
+   to a card.
 
 To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it again:
 
