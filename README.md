@@ -153,6 +153,7 @@ saves the result to the SD card. It goes through these steps in order:
 | Step | Options in `alpine.cfg` | Default |
 |---|---|---|
 | Hostname | `HOSTNAMEOPTS` | not changed (`localhost`) |
+| Login message | `MOTDOPTS` | not changed (Alpine's `/etc/motd`) |
 | Network | `INTERFACESOPTS`, `WIFIOPTS`, `DNSOPTS` | `eth0` with DHCP for a real Pi; `usb0` with static `10.0.2.15` and DNS `10.0.2.3` for QEMU ([why](#notes-and-limitations)) |
 | Proxy | `PROXYOPTS` | none |
 | Clock | `NTPOPTS` | sync now, then BusyBox `ntpd` at boot (the Pi has no clock battery) |
@@ -187,7 +188,7 @@ The format is that of a `setup-alpine` answer file, and the comments in it descr
 option. The differences are:
 
 - An option that is `none`, empty or missing is skipped; `setup-alpine` would ask.
-- `SSHKEYONLY`, `PACKAGESOPTS` and `STORAGEOPTS` are additions.
+- `SSHKEYONLY`, `MOTDOPTS`, `PACKAGESOPTS` and `STORAGEOPTS` are additions.
 - `ROOTSSHKEY` can also be a file.
 - `DISKOPTS` must be `none`, because `setup.sh` sets up diskless systems only.
 

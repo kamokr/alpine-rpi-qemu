@@ -46,7 +46,7 @@ sh -n "$WORK/config" || die "syntax error in $CONFIG"
 # Only the config sets these, not the environment
 unset KEYMAPOPTS HOSTNAMEOPTS DEVDOPTS INTERFACESOPTS WIFIOPTS DNSOPTS \
 	TIMEZONEOPTS PROXYOPTS APKREPOSOPTS USEROPTS USERSSHKEY SSHDOPTS ROOTSSHKEY \
-	NTPOPTS DISKOPTS LBUOPTS APKCACHEOPTS SSHKEYONLY PACKAGESOPTS STORAGEOPTS
+	NTPOPTS DISKOPTS LBUOPTS APKCACHEOPTS SSHKEYONLY PACKAGESOPTS STORAGEOPTS MOTDOPTS
 . "$WORK/config"
 
 # Check what can be checked before changing anything
@@ -78,6 +78,12 @@ if enabled "$HOSTNAMEOPTS"; then
 	setup-hostname $HOSTNAMEOPTS || die "setup-hostname failed"
 	hostname -F /etc/hostname   # now, because lbu names its file after it
 	sed -i "s/^127\.0\.0\.1.*/127.0.0.1\t$(hostname) localhost.localdomain localhost/" /etc/hosts
+fi
+
+# The message shown after login
+if enabled "$MOTDOPTS"; then
+	step "Login message (/etc/motd)"
+	printf '%s\n' "$MOTDOPTS" > /etc/motd
 fi
 
 # 3. Network
