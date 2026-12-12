@@ -22,7 +22,7 @@ Other models are planned.
 
 | Path | Contents |
 |---|---|
-| `run.sh`, `make-image.sh`, `run-image.sh`, `ssh.sh` | the commands you run on the host |
+| `run.sh`, `make-image.sh`, `ssh.sh` | the commands you run on the host |
 | `config/` | settings (`alpine.cfg` for the system, `usercfg.txt` for the Pi's firmware) and the SSH key pair |
 | `lib/` | `setup.sh`, which is copied to the SD card and runs on the Pi; code shared by the scripts; the device tree patch for QEMU |
 | `docs/` | guides for GUI apps |
@@ -210,10 +210,11 @@ a real SD card. Save and shut down the guest first (`lbu commit -d`, then `power
 sudo dd if=build/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # erases sdX
 ```
 
-To check the image in QEMU before writing it, run `./run-image.sh` (not while `run.sh`
-is running: both use the same ports). `./ssh.sh` connects to it as usual.
+To check the image in QEMU before writing it, run `./run.sh image` (not while the
+QEMU disk is running: both use the same ports). `./ssh.sh` connects to it as usual. To
+check another file, add its name: `./run.sh image <file>`.
 
-**Changes made under `run-image.sh` are lost when QEMU exits, even after
+**Changes made under `./run.sh image` are lost when QEMU exits, even after
 `lbu commit -d`**: the image is attached as a temporary snapshot. To change the image,
 boot the QEMU disk with `./run.sh`, make the change there and rebuild the image. For
 example, to set the hostname, in the guest:

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Build the emulated SD card if there isn't one yet, and boot it in QEMU.
+#   ./run.sh                 boot the disk; changes are kept
+#   ./run.sh image [file]    boot an image made by make-image.sh (default:
+#                            build/sdcard.img), to check it; changes are dropped
+#   ./run.sh clean           delete everything in build/
 
 set -euo pipefail
 
@@ -12,10 +17,81 @@ DTB="$BUILD/bcm2711-rpi-4-b.dtb"
 # Key for logging in to the guest; its .pub goes on the boot partition. Not in $BUILD,
 # so "clean" keeps it: cards already written accept only this key.
 SSH_KEY="$SCRIPT_DIR/config/id_ed25519"
+SSH_PORT="2221"   # forwarded to the guest; ssh.sh uses it too
 
-# Command line: no argument = set up and run, "clean" = delete everything in $BUILD
+# Scratch dir for intermediate files; removed on exit, error or Ctrl-C
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# Patch a Pi 4 device tree for QEMU. Usage: make_qemu_dtb <input> <output>
+make_qemu_dtb() {
+	step "Patching DTB for QEMU"
+	dtc -@ -I dts -O dtb -o "$WORK/qemu-patch.dtbo" "$SCRIPT_DIR/lib/qemu-patch.dts"
+	fdtoverlay -i "$1" -o "$2" "$WORK/qemu-patch.dtbo"
+
+	local status
+	status=$(fdtget -t s "$2" /soc/serial@7e201000/bluetooth status)
+	[ "$status" = "disabled" ] || die "Bluetooth node status is '$status'"
+	status=$(fdtget -t s "$2" /soc/usb@7e980000 status)
+	[ "$status" = "okay" ] || die "USB node status is '$status'"
+	status=$(fdtget -t s "$2" /aliases mmc0)
+	[ "$status" = "/soc/mmcnr@7e300000" ] || die "mmc0 alias is '$status'"
+}
+
+# Boot QEMU's Raspberry Pi 4.
+# Usage: run_qemu <kernel> <initramfs> <device tree> <drive options>
+run_qemu() {
+	step "Starting QEMU (SSH: ./ssh.sh, monitor on telnet localhost:4444)"
+	qemu-system-aarch64 \
+		-accel tcg,thread=multi \
+		-machine raspi4b \
+		-cpu cortex-a72 -smp 4 \
+		-m 2G \
+		-kernel "$1" \
+		-initrd "$2" \
+		-dtb "$3" \
+		-append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 modloop_verify=no logo.nologo" \
+		-display gtk \
+		-serial stdio \
+		-monitor telnet:127.0.0.1:4444,server,nowait \
+		-drive "if=sd,index=0,$4" \
+		-usb \
+		-device usb-kbd \
+		-device usb-tablet \
+		-netdev "user,id=net0,hostfwd=tcp::${SSH_PORT}-:22" \
+		-device usb-net,netdev=net0 \
+		-rtc base=utc,clock=host
+}
+
+# Boot an SD card image without changing it. Usage: run_image <image>
+run_image() {
+	need partx mcopy qemu-system-aarch64 dtc fdtoverlay fdtget
+	[ -f "$1" ] || die "$1 not found, run ./make-image.sh first"
+
+	# QEMU can't run the Pi firmware, so load the image's own boot files directly
+	step "Extracting kernel, initramfs and DTB from $1"
+	local fat
+	fat="$(boot_partition "$1")"
+	mcopy -n -i "$fat" ::boot/vmlinuz-rpi ::boot/initramfs-rpi "::$(basename "$DTB")" "$WORK/"
+	make_qemu_dtb "$WORK/$(basename "$DTB")" "$WORK/qemu.dtb"
+
+	step "Changes made in the guest are not saved"
+	run_qemu "$WORK/vmlinuz-rpi" "$WORK/initramfs-rpi" "$WORK/qemu.dtb" "file=$1,format=raw,snapshot=on"
+}
+
+usage() {
+	echo "Usage: $0 [image [file] | clean]" >&2
+	exit 1
+}
+
 case "${1:-}" in
 	"")
+		;;
+	image)
+		[ $# -le 2 ] || usage
+		case "${2:-}" in -*) usage ;; esac
+		run_image "${2:-$BUILD/sdcard.img}"
+		exit 0
 		;;
 	clean)
 		step "Deleting contents of $BUILD"
@@ -23,8 +99,7 @@ case "${1:-}" in
 		exit 0
 		;;
 	*)
-		echo "Usage: $0 [clean]" >&2
-		exit 1
+		usage
 		;;
 esac
 
@@ -40,47 +115,12 @@ if [ ! -f "$DISK" ] && [ ! -f "$CONFIG" ]; then
 	exit 1
 fi
 
-# Scratch dir for intermediate files; removed on exit, error or Ctrl-C
-WORK="$(mktemp -d)"
-cleanup() {
-	rm -rf "$WORK"
-}
-trap cleanup EXIT
-
 # SSH key pair for the guest (setup.sh disables password login)
 if [ ! -f "$SSH_KEY" ]; then
 	step "Generating SSH key: $SSH_KEY"
 	ssh-keygen -q -t ed25519 -N "" -C "alpine-rpi4-qemu" -f "$SSH_KEY"
 fi
 
-
-make_qemu_dtb() {
-    step "Patching DTB for QEMU"
-
-    dtc -@ -I dts -O dtb \
-        -o "$WORK/qemu-patch.dtbo" \
-        "$SCRIPT_DIR/lib/qemu-patch.dts"
-
-    fdtoverlay \
-        -i "$DTB" \
-        -o "$DTB_QEMU" \
-        "$WORK/qemu-patch.dtbo"
-
-    STATUS=$(fdtget -t s "$DTB_QEMU" /soc/serial@7e201000/bluetooth status)
-    if [ "$STATUS" != "disabled" ]; then
-        die "Bluetooth node status is '$STATUS'"
-    fi
-
-    STATUS=$(fdtget -t s "$DTB_QEMU" /soc/usb@7e980000 status)
-    if [ "$STATUS" != "okay" ]; then
-        die "USB node status is '$STATUS'"
-    fi
-
-    STATUS=$(fdtget -t s "$DTB_QEMU" /aliases mmc0)
-    if [ "$STATUS" != "/soc/mmcnr@7e300000" ]; then
-        die "mmc0 alias is '$STATUS'"
-    fi
-}
 
 # Download Alpine image and convert it for QEMU
 if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB" ]; then
@@ -173,7 +213,6 @@ else
 	step "Disk and boot files already present, skipping image download"
 fi
 
-make_qemu_dtb
-
-step "Starting QEMU (SSH: ssh -i $SSH_KEY -p $SSH_PORT root@localhost, monitor on telnet localhost:4444)"
-run_qemu "$KERNEL" "$INITRD" "file=$DISK,format=qcow2"
+DTB_QEMU="$BUILD/bcm2711-rpi-4-b-qemu.dtb"
+make_qemu_dtb "$DTB" "$DTB_QEMU"
+run_qemu "$KERNEL" "$INITRD" "$DTB_QEMU" "file=$DISK,format=qcow2"
