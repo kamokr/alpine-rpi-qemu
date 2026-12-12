@@ -1,4 +1,4 @@
-#!/bin/env bash
+#!/usr/bin/env bash
 
 set -euo pipefail
 
@@ -37,7 +37,7 @@ case "${1:-}" in
 esac
 
 # Fail early if a required tool is missing
-for cmd in wget gunzip partx sfdisk truncate shopt mcopy mdir mformat qemu-img qemu-system-aarch64 dtc fdtoverlay fdtget ssh-keygen; do
+for cmd in wget gunzip partx sfdisk truncate mcopy mdir mformat qemu-img qemu-system-aarch64 dtc fdtoverlay fdtget ssh-keygen; do
 	if ! command -v "$cmd" >/dev/null; then
 		step "Missing required command: $cmd"
 		exit 1
@@ -71,73 +71,9 @@ fi
 make_qemu_dtb() {
     step "Patching DTB for QEMU"
 
-    cat > "$WORK/qemu-patch.dts" <<'EOF'
-/dts-v1/;
-/plugin/;
-
-/ {
-    fragment@0 {
-        target-path = "/soc/serial@7e201000/bluetooth";
-/*
- * Disable the onboard Bluetooth device to prevent its driver from
- * claiming or configuring the PL011 UART used by QEMU's serial console.
- * Keep the UART node enabled so the serial console remains available.
- */
-        __overlay__ {
-            status = "disabled";
-        };
-    };
-
-    fragment@1 {
-        target-path = "/soc/usb@7e980000";
-/*
- * Enable the DWC OTG USB controller. On a real Pi 4 USB goes through
- * PCIe (VL805), which QEMU does not emulate, so this node is disabled
- * by default. QEMU's raspi4b emulates the DWC2 controller instead,
- * needed for -device usb-net (SSH), usb-kbd and usb-tablet.
- */
-        __overlay__ {
-            status = "okay";
-        };
-    };
-
-    fragment@2 {
-        target-path = "/";
-/*
- * Add the upper 1 GiB of RAM. On a real Pi the firmware adds it; QEMU only
- * fills in memory@0 (first 960 MiB), so the guest would see ~0.9 GiB of -m 2G.
- * reg = <addr-hi addr-lo size> (#address-cells = 2, #size-cells = 1).
- * Not named memory@...: QEMU deletes every /memory* node when loading the
- * DTB. Linux finds RAM by device_type = "memory", whatever the node name.
- */
-        __overlay__ {
-            #address-cells = <2>;   /* same as the base DTB; silences dtc warnings */
-            #size-cells = <1>;
-            highmem@40000000 {
-                device_type = "memory";
-                reg = <0x0 0x40000000 0x40000000>;
-            };
-        };
-    };
-
-    fragment@3 {
-        target-path = "/aliases";
-/*
- * Swap mmc0 and mmc1 so the SD card is mmcblk0, as on a real Pi 4. Linux
- * numbers the controllers by these aliases. The real board has the card on
- * emmc2 (mmc0); QEMU puts it on mmcnr (mmc1, Wi-Fi on the real board).
- */
-        __overlay__ {
-            mmc0 = "/soc/mmcnr@7e300000";
-            mmc1 = "/emmc2bus/mmc@7e340000";
-        };
-    };
-};
-EOF
-
     dtc -@ -I dts -O dtb \
         -o "$WORK/qemu-patch.dtbo" \
-        "$WORK/qemu-patch.dts"
+        "$SCRIPT_DIR/lib/qemu-patch.dts"
 
     fdtoverlay \
         -i "$DTB" \
@@ -198,7 +134,6 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
       ::boot/vmlinuz-rpi \
       ::boot/initramfs-rpi \
       "::$(basename "$DTB")" \
-      ::overlays/disable-bt.dtbo \
       "$WORK/"
 		mv "$WORK/vmlinuz-rpi" "$KERNEL"
 		mv "$WORK/initramfs-rpi" "$INITRD"
@@ -239,25 +174,6 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 		(shopt -s dotglob; mcopy -s -p -m -i "$IMG@@$OFFSET" "$WORK/boot/"* ::/)
 		rm -rf "$WORK/boot"
 
-		# # Verify that the firmware overlay exists in the boot partition.
-		# if ! mdir -i "$IMG@@$OFFSET" ::overlays/disable-bt.dtbo >/dev/null 2>&1; then
-		# 	step "ERROR: overlays/disable-bt.dtbo not found"
-		# 	exit 1
-		# fi
-
-		# # Preserve an existing usercfg.txt, if present.
-		# if ! mcopy -i "$IMG@@$OFFSET" ::usercfg.txt "$WORK/usercfg.txt" 2>/dev/null; then
-		# 	: > "$WORK/usercfg.txt"
-		# fi
-
-		# # Add the directive only if it isn't already present.
-		# if ! grep -qxF 'dtoverlay=disable-bt' "$WORK/usercfg.txt"; then
-		# 	printf '\ndtoverlay=disable-bt\n' >> "$WORK/usercfg.txt"
-		# fi
-
-		# # Write the updated configuration back to the FAT partition.
-		# mcopy -o -i "$IMG@@$OFFSET" "$WORK/usercfg.txt" ::usercfg.txt
-
 		# Put the setup script and its config on the boot partition (mounted in the guest at /media/mmcblk0p1)
 		step "Copying setup.sh and alpine.cfg to the boot partition"
 		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/setup.sh" "$CONFIG" ::
@@ -276,8 +192,6 @@ else
 fi
 
 make_qemu_dtb
-
-# -append "console=ttyAMA1,115200 earlycon=pl011,mmio32,0xfe201000 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 module_blacklist=hci_uart" \
 
 step "Starting QEMU (SSH: ssh -i $SSH_KEY -p $SSH_PORT root@localhost, monitor on telnet localhost:4444)"
 qemu-system-aarch64 \
