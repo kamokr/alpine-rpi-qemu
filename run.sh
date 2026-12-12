@@ -241,9 +241,9 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 		# # Write the updated configuration back to the FAT partition.
 		# mcopy -o -i "$IMG@@$OFFSET" "$WORK/usercfg.txt" ::usercfg.txt
 
-		# Put the setup scripts on the boot partition (mounted in the guest at /media/mmcblk0p1)
-		step "Copying setup.sh, setup2.sh and alpine.cfg to the boot partition"
-		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/setup.sh" "$SCRIPT_DIR/setup2.sh" "$SCRIPT_DIR/alpine.cfg" ::
+		# Put the setup script and its config on the boot partition (mounted in the guest at /media/mmcblk0p1)
+		step "Copying setup.sh and alpine.cfg to the boot partition"
+		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/setup.sh" "$SCRIPT_DIR/alpine.cfg" ::
 		mcopy -o -i "$IMG@@$OFFSET" "$SSH_KEY.pub" ::authorized_keys
 
 		step "Converting image to qcow2: $DISK"
