@@ -5,19 +5,9 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DATA="$SCRIPT_DIR/data"
-DISK="$DATA/alpine.aarch64.qcow2"
+source "$(dirname "$0")/lib/common.sh"
+
 USERCFG="$SCRIPT_DIR/usercfg.txt"   # optional, goes on the boot partition
-
-step() {
-	echo "*** $*"
-}
-
-die() {
-	echo "ERROR: $*" >&2
-	exit 1
-}
 
 case "${1:-}" in
 	-*)
@@ -27,9 +17,7 @@ case "${1:-}" in
 esac
 OUT="${1:-$DATA/sdcard.img}"
 
-for cmd in qemu-img partx mcopy mdir python3; do
-	command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
-done
+need qemu-img partx mcopy mdir python3
 [ -f "$DISK" ] || die "$DISK not found, run ./run.sh first"
 if [ -e "$OUT" ]; then
 	[ -f "$OUT" ] || die "$OUT is not a regular file (write the image to a card with dd afterwards)"
@@ -51,7 +39,7 @@ fi
 step "Converting $DISK to a raw image"
 qemu-img convert -p -f qcow2 -O raw "$DISK" "$PART"
 
-FAT="$PART@@$(( $(partx -g -o START -n 1 "$PART") * 512 ))"
+FAT="$(boot_partition "$PART")"
 
 # Show the kernel and initramfs messages at boot. QEMU doesn't read cmdline.txt.
 step "Removing 'quiet' from cmdline.txt"

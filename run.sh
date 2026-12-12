@@ -2,24 +2,14 @@
 
 set -euo pipefail
 
-ARCH="aarch64"
-
-# All created files live here, next to this script
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DATA="$SCRIPT_DIR/data"
+source "$(dirname "$0")/lib/common.sh"
 mkdir -p "$DATA"
 
-SSH_PORT="2221"
+ARCH="aarch64"
 KERNEL="$DATA/vmlinuz-rpi"
 INITRD="$DATA/initramfs-rpi"
 DTB="$DATA/bcm2711-rpi-4-b.dtb"
-DTB_QEMU="$DATA/bcm2711-rpi-4-b-qemu.dtb"
-DISK="$DATA/alpine.$ARCH.qcow2"
 SSH_KEY="$DATA/id_ed25519"   # key for logging in to the guest; its .pub goes on the boot partition
-
-step() {
-	echo "*** $*"
-}
 
 # Command line: no argument = set up and run, "clean" = delete everything in $DATA
 case "${1:-}" in
@@ -36,13 +26,7 @@ case "${1:-}" in
 		;;
 esac
 
-# Fail early if a required tool is missing
-for cmd in wget gunzip partx sfdisk truncate mcopy mdir mformat qemu-img qemu-system-aarch64 dtc fdtoverlay fdtget ssh-keygen; do
-	if ! command -v "$cmd" >/dev/null; then
-		step "Missing required command: $cmd"
-		exit 1
-	fi
-done
+need wget gunzip partx sfdisk truncate mcopy mdir mformat qemu-img qemu-system-aarch64 dtc fdtoverlay fdtget ssh-keygen
 
 # The setup config goes onto the disk when it is built, so it must be ready by then.
 # An existing disk doesn't need it.
@@ -82,20 +66,17 @@ make_qemu_dtb() {
 
     STATUS=$(fdtget -t s "$DTB_QEMU" /soc/serial@7e201000/bluetooth status)
     if [ "$STATUS" != "disabled" ]; then
-        step "ERROR: Bluetooth node status is '$STATUS'"
-        exit 1
+        die "Bluetooth node status is '$STATUS'"
     fi
 
     STATUS=$(fdtget -t s "$DTB_QEMU" /soc/usb@7e980000 status)
     if [ "$STATUS" != "okay" ]; then
-        step "ERROR: USB node status is '$STATUS'"
-        exit 1
+        die "USB node status is '$STATUS'"
     fi
 
     STATUS=$(fdtget -t s "$DTB_QEMU" /aliases mmc0)
     if [ "$STATUS" != "/soc/mmcnr@7e300000" ]; then
-        step "ERROR: mmc0 alias is '$STATUS'"
-        exit 1
+        die "mmc0 alias is '$STATUS'"
     fi
 }
 
@@ -106,8 +87,7 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 	LAST_ISO=$(wget -qO- "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$ARCH/latest-releases.yaml" | grep "iso: alpine-rpi" | cut -d':' -f2- | tr -d '[:space:]') || true
 	VERSION=$(echo "$LAST_ISO" | cut -d'-' -f3)
 	if [ -z "$VERSION" ]; then
-		step "ERROR: cannot get the latest Alpine version, check the internet connection"
-		exit 1
+		die "cannot get the latest Alpine version, check the internet connection"
 	fi
 	IMG_NAME="alpine-rpi-$VERSION-$ARCH.img"
 	IMG="$DATA/$IMG_NAME"
@@ -129,12 +109,12 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 	# Copy kernel, initramfs and DTB from the image's FAT boot partition (no root needed)
 	if [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB" ]; then
 		step "Extracting kernel, initramfs and DTB from the image"
-		OFFSET=$(( $(partx -g -o START -n 1 "$IMG") * 512 ))
-		mcopy -n -i "$IMG@@$OFFSET" \
-      ::boot/vmlinuz-rpi \
-      ::boot/initramfs-rpi \
-      "::$(basename "$DTB")" \
-      "$WORK/"
+		FAT="$(boot_partition "$IMG")"
+		mcopy -n -i "$FAT" \
+			::boot/vmlinuz-rpi \
+			::boot/initramfs-rpi \
+			"::$(basename "$DTB")" \
+			"$WORK/"
 		mv "$WORK/vmlinuz-rpi" "$KERNEL"
 		mv "$WORK/initramfs-rpi" "$INITRD"
 		mv "$WORK/$(basename "$DTB")" "$DTB"
@@ -194,22 +174,4 @@ fi
 make_qemu_dtb
 
 step "Starting QEMU (SSH: ssh -i $SSH_KEY -p $SSH_PORT root@localhost, monitor on telnet localhost:4444)"
-qemu-system-aarch64 \
-  -accel tcg,thread=multi \
-  -machine raspi4b \
-  -cpu cortex-a72 -smp 4 \
-  -m 2G \
-  -kernel "$KERNEL" \
-  -initrd "$INITRD" \
-  -dtb "$DTB_QEMU" \
-  -append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 modloop_verify=no logo.nologo" \
-  -display gtk \
-  -serial stdio \
-  -monitor telnet:127.0.0.1:4444,server,nowait \
-  -drive "file=${DISK},if=sd,index=0,format=qcow2" \
-  -usb \
-  -device usb-kbd \
-  -device usb-tablet \
-  -netdev "user,id=net0,hostfwd=tcp::${SSH_PORT}-:22" \
-  -device usb-net,netdev=net0 \
-  -rtc base=utc,clock=host
+run_qemu "$KERNEL" "$INITRD" "file=$DISK,format=qcow2"

@@ -5,19 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DATA="$SCRIPT_DIR/data"
-DTB_QEMU="$DATA/bcm2711-rpi-4-b-qemu.dtb"   # made by run.sh
-SSH_PORT="2221"   # same as run.sh, so ssh.sh works; don't run both at once
-
-step() {
-	echo "*** $*"
-}
-
-die() {
-	echo "ERROR: $*" >&2
-	exit 1
-}
+source "$(dirname "$0")/lib/common.sh"
 
 case "${1:-}" in
 	-*)
@@ -27,9 +15,7 @@ case "${1:-}" in
 esac
 IMG="${1:-$DATA/sdcard.img}"
 
-for cmd in partx mcopy qemu-system-aarch64; do
-	command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
-done
+need partx mcopy qemu-system-aarch64
 [ -f "$IMG" ] || die "$IMG not found, run ./make-image.sh first"
 [ -f "$DTB_QEMU" ] || die "$DTB_QEMU not found, run ./run.sh first"
 
@@ -38,26 +24,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # QEMU can't run the Pi firmware, so load the image's own kernel and initramfs directly
 step "Extracting kernel and initramfs from $IMG"
-FAT="$IMG@@$(( $(partx -g -o START -n 1 "$IMG") * 512 ))"
+FAT="$(boot_partition "$IMG")"
 mcopy -n -i "$FAT" ::boot/vmlinuz-rpi ::boot/initramfs-rpi "$WORK/"
 
 step "Starting QEMU (SSH: ./ssh.sh, monitor on telnet localhost:4444); changes are not saved"
-qemu-system-aarch64 \
-  -accel tcg,thread=multi \
-  -machine raspi4b \
-  -cpu cortex-a72 -smp 4 \
-  -m 2G \
-  -kernel "$WORK/vmlinuz-rpi" \
-  -initrd "$WORK/initramfs-rpi" \
-  -dtb "$DTB_QEMU" \
-  -append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 modloop_verify=no logo.nologo" \
-  -display gtk \
-  -serial stdio \
-  -monitor telnet:127.0.0.1:4444,server,nowait \
-  -drive "file=${IMG},if=sd,index=0,format=raw,snapshot=on" \
-  -usb \
-  -device usb-kbd \
-  -device usb-tablet \
-  -netdev "user,id=net0,hostfwd=tcp::${SSH_PORT}-:22" \
-  -device usb-net,netdev=net0 \
-  -rtc base=utc,clock=host
+run_qemu "$WORK/vmlinuz-rpi" "$WORK/initramfs-rpi" "file=$IMG,format=raw,snapshot=on"
