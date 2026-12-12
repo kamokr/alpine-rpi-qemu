@@ -15,7 +15,8 @@ a Raspberry Pi until the image is done.
 The system is diskless: it runs from RAM and loads its saved configuration from the SD
 card at boot.
 
-Currently supported: Raspberry Pi 4 (aarch64). Other models are planned.
+Currently supported: Raspberry Pi 4 (aarch64). The image also boots on a Raspberry Pi 3 B+.
+Other models are planned.
 
 ## Requirements
 
@@ -213,6 +214,31 @@ poweroff
 
 Then run `./make-image.sh` on the host. On a real Pi, `lbu commit -d` writes straight to
 the SD card.
+
+The script also adapts the image to real hardware; the QEMU disk is not changed:
+
+- It removes `quiet` from `cmdline.txt`, so kernel messages show on the screen at boot.
+- It removes the login on QEMU's serial console (`ttyAMA1`) from the saved
+  `/etc/inittab`. On a real Pi that port belongs to Bluetooth, and the login would
+  only print `can't open /dev/ttyAMA1`.
+- It copies `usercfg.txt`, if there is one next to the script, to the boot partition.
+
+### Display resolution: `usercfg.txt`
+
+Put your own [firmware settings](https://www.raspberrypi.com/documentation/computers/config_txt.html)
+in `usercfg.txt` (git ignores it). The most likely use is a small HDMI LCD that comes up
+in 640x480 because the firmware finds no usable mode in what the display reports. For a
+1024x600 panel:
+
+```
+hdmi_group=2
+hdmi_mode=87
+hdmi_cvt=1024 600 60 6 0 0 0
+```
+
+To change it on a card already in use, edit the file on its boot partition and reboot.
+
+### Notes
 
 The script needs `python3`, but not root. The image contains the guest's SSH host keys,
 so don't publish it.

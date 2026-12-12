@@ -2,3 +2,5 @@
 data/
 # Your own settings, created by run.sh from alpine.default.cfg
 /alpine.cfg
+# Your own Raspberry Pi firmware settings, copied to the SD card by make-image.sh
+/usercfg.txt

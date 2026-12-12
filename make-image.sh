@@ -8,6 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DATA="$SCRIPT_DIR/data"
 DISK="$DATA/alpine.aarch64.qcow2"
+USERCFG="$SCRIPT_DIR/usercfg.txt"   # optional, goes on the boot partition
 
 step() {
 	echo "*** $*"
@@ -60,6 +61,23 @@ mcopy -n -m -i "$FAT" ::setup.sh "$WORK/setup.sh"
 sed -i 's/mmcblk1/mmcblk0/g' "$WORK/setup.sh"
 mcopy -o -m -i "$FAT" "$WORK/setup.sh" ::setup.sh
 
+# Show the kernel and initramfs messages at boot. QEMU doesn't read cmdline.txt.
+step "Removing 'quiet' from cmdline.txt"
+mcopy -n -m -i "$FAT" ::cmdline.txt "$WORK/cmdline.txt"
+sed -i -E 's/(^| )quiet( |$)/\1/' "$WORK/cmdline.txt"
+mcopy -o -m -i "$FAT" "$WORK/cmdline.txt" ::cmdline.txt
+
+# Optional firmware settings, such as the mode of a display that isn't detected
+if [ -f "$USERCFG" ]; then
+	step "Copying usercfg.txt"
+	mcopy -o -i "$FAT" "$USERCFG" ::usercfg.txt
+fi
+
+# In the saved config, also remove the login on QEMU's serial console: Alpine's
+# initramfs adds it to inittab for console=ttyAMA1, and lbu saves it. On a real Pi
+# Bluetooth uses that port, so getty would fail again and again. If the Pi's own
+# cmdline.txt has a serial console, the initramfs adds the login for it.
+step "Cleaning up the saved config for a real Pi"
 mdir -b -i "$FAT" ::/ | tr -d '\r' | grep '\.apkovl\.tar\.gz$' > "$WORK/overlays" || true
 if [ ! -s "$WORK/overlays" ]; then
 	step "WARNING: no saved config (setup.sh not run, or no 'lbu commit'); run setup.sh on the Pi"
@@ -68,9 +86,10 @@ while read -r ovl; do
 	mcopy -n -m -i "$FAT" "$ovl" "$WORK/in.tar.gz" </dev/null
 	# Edit the archive directly: unpacking without root would lose file owners
 	python3 -I - "$WORK/in.tar.gz" "$WORK/out.tar.gz" <<'EOF'
-import io, sys, tarfile
+import io, re, sys, tarfile
 
 OLD, NEW = "mmcblk1", "mmcblk0"
+INITTAB_GETTY = re.compile(rb"^(?:# enable login on alternative console\n)?ttyAMA1:.*\n?", re.M)
 with tarfile.open(sys.argv[1]) as src, tarfile.open(sys.argv[2], "w:gz", format=src.format) as dst:
     for m in src:
         if m.issym() and OLD in m.linkname:
@@ -81,6 +100,12 @@ with tarfile.open(sys.argv[1]) as src, tarfile.open(sys.argv[2], "w:gz", format=
             dst.addfile(m)
             continue
         data = src.extractfile(m).read()
+        if m.name == "etc/inittab":
+            new = INITTAB_GETTY.sub(b"", data)
+            if new != data:
+                print(f"    {m.name} (serial login)")
+                data = new
+                m.size = len(data)
         if OLD.encode() in data and b"\0" not in data:
             print(f"    {m.name}")
             data = data.replace(OLD.encode(), NEW.encode())
