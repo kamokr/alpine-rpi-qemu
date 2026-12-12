@@ -1,1 +1,0 @@
-- **Root password**: root has no password, so anyone at the HDMI or serial console can log in. SSH is safe because it only accepts your key. Run `passwd root` (then `lbu commit -d`) if that matters to you; `setup.sh` has no option for it.
