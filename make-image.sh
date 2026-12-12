@@ -7,7 +7,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/lib/common.sh"
 
-USERCFG="$SCRIPT_DIR/usercfg.txt"   # optional, goes on the boot partition
+USERCFG="$SCRIPT_DIR/config/usercfg.txt"   # optional, goes on the boot partition
 
 case "${1:-}" in
 	-*)

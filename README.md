@@ -6,8 +6,8 @@ a Raspberry Pi until the image is done.
 
 1. `run.sh` downloads the official Alpine Raspberry Pi image, prepares it for QEMU's
    emulated Raspberry Pi 4 (`raspi4b`) and boots it.
-2. `setup.sh`, run once inside the guest, configures networking, NTP, package
-   repositories, key-only SSH and more, using the settings in `alpine.cfg`. It saves
+2. `firmware/setup.sh`, run once inside the guest, configures networking, NTP, package
+   repositories, key-only SSH and more, using the settings in `config/alpine.cfg`. It saves
    everything to the emulated SD card with `lbu`.
 3. `make-image.sh` turns the result into an
    [image for a real SD card](#sd-card-image-for-a-real-pi-4).
@@ -17,6 +17,18 @@ card at boot.
 
 Currently supported: Raspberry Pi 4 (aarch64). The image also boots on a Raspberry Pi 3 B+.
 Other models are planned.
+
+## Files
+
+| Path | Contents |
+|---|---|
+| `run.sh`, `make-image.sh`, `run-image.sh`, `ssh.sh` | the commands you run on the host |
+| `config/` | settings: `alpine.cfg` for the system, `usercfg.txt` for the Pi's firmware |
+| `firmware/` | `setup.sh`, which is copied to the SD card and runs on the Pi |
+| `lib/` | code shared by the scripts, and the device tree patch for QEMU |
+| `docs/` | guides for GUI apps |
+| `reference/` | third-party files, for reference only |
+| `data/` | everything the scripts create |
 
 ## Requirements
 
@@ -32,7 +44,7 @@ for the emulated HDMI screen.
 
 ## Quick start
 
-1. Create the config file, `alpine.cfg`:
+1. Create the config file, `config/alpine.cfg`:
 
    ```sh
    ./run.sh
@@ -40,7 +52,7 @@ for the emulated HDMI screen.
 
    If there is no `alpine.cfg` yet, `run.sh` creates it with the default settings and
    exits. Edit it to choose the hostname, time zone, users and so on
-   (see [below](#configuration-alpinecfg)). The defaults work as they are.
+   (see [below](#configuration-configalpinecfg)). The defaults work as they are.
 
 2. Build the disk and boot the guest:
 
@@ -81,7 +93,7 @@ for the emulated HDMI screen.
    See [below](#sd-card-image-for-a-real-pi-4) for how to check the image and write it
    to a card.
 
-To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it again:
+To start over, delete everything in `data/` (`config/` is kept) and run it again:
 
 ```sh
 ./run.sh clean
@@ -91,13 +103,13 @@ To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it ag
 ## What `run.sh` does
 
 `run.sh` builds the emulated SD card if there isn't one yet, then boots it in QEMU. It
-needs no root, and keeps everything it creates in `data/`, except `alpine.cfg`.
+needs no root, and keeps everything it creates in `data/`, except `config/alpine.cfg`.
 
 ### Building the disk
 
 This happens on the first run, and again after `./run.sh clean`:
 
-1. If `alpine.cfg` is missing, creates it with the default settings and exits, so you can
+1. If `config/alpine.cfg` is missing, creates it with the default settings and exits, so you can
    edit it first.
 2. Generates an SSH key pair, `data/id_ed25519`, for logging in to the guest.
 3. Downloads the latest stable Alpine image for the Raspberry Pi.
@@ -110,7 +122,7 @@ This happens on the first run, and again after `./run.sh clean`:
    | `mmcblk0p1` | 1 GiB, FAT32 | boot files, saved configuration, package cache |
    | `mmcblk0p2` | 1 GiB | storage, formatted as f2fs by `setup.sh` |
 
-6. Copies `setup.sh`, `alpine.cfg` and the public SSH key (as `authorized_keys`) to the
+6. Copies `firmware/setup.sh`, `config/alpine.cfg` and the public SSH key (as `authorized_keys`) to the
    boot partition.
 7. Converts the image to `data/alpine.aarch64.qcow2`, the disk that QEMU uses.
 
@@ -163,10 +175,10 @@ directory; add other paths with `lbu include <path>`.
 **`setup.sh` doesn't set a root password**, so anyone at the screen or serial console can
 log in. To set one, run `passwd root`, then `lbu commit -d`.
 
-### Configuration: `alpine.cfg`
+### Configuration: `config/alpine.cfg`
 
-Edit `alpine.cfg` before building the disk: `run.sh` copies it to the boot partition, next
-to `setup.sh`. If it is missing, `run.sh` creates it from `alpine.default.cfg`. Git ignores
+Edit `config/alpine.cfg` before building the disk: `run.sh` copies it to the boot partition, next
+to `setup.sh`. If it is missing, `run.sh` creates it from `config/alpine.default.cfg`. Git ignores
 it, so your settings stay out of the repository. To use another file, pass it as an
 argument: `sh setup.sh <config file>`.
 
@@ -221,12 +233,12 @@ The script also adapts the image to real hardware; the QEMU disk is not changed:
 - It removes the login on QEMU's serial console (`ttyAMA1`) from the saved
   `/etc/inittab`. On a real Pi that port belongs to Bluetooth, and the login would
   only print `can't open /dev/ttyAMA1`.
-- It copies `usercfg.txt`, if there is one next to the script, to the boot partition.
+- It copies `config/usercfg.txt`, if it exists, to the boot partition.
 
-### Display resolution: `usercfg.txt`
+### Display resolution: `config/usercfg.txt`
 
 Put your own [firmware settings](https://www.raspberrypi.com/documentation/computers/config_txt.html)
-in `usercfg.txt` (git ignores it). The most likely use is a small HDMI LCD that comes up
+in `config/usercfg.txt` (git ignores it). The most likely use is a small HDMI LCD that comes up
 in 640x480 because the firmware finds no usable mode in what the display reports. For a
 1024x600 panel:
 

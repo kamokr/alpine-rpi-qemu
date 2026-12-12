@@ -1,6 +1,6 @@
 # Downloads, disk image, generated DTB and SSH key pair (private key!)
 data/
-# Your own settings, created by run.sh from alpine.default.cfg
-/alpine.cfg
+# Your own settings, created by run.sh from config/alpine.default.cfg
+/config/alpine.cfg
 # Your own Raspberry Pi firmware settings, copied to the SD card by make-image.sh
-/usercfg.txt
+/config/usercfg.txt

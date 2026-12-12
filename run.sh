@@ -30,9 +30,9 @@ need wget gunzip partx sfdisk truncate mcopy mdir mformat qemu-img qemu-system-a
 
 # The setup config goes onto the disk when it is built, so it must be ready by then.
 # An existing disk doesn't need it.
-CONFIG="$SCRIPT_DIR/alpine.cfg"
+CONFIG="$SCRIPT_DIR/config/alpine.cfg"
 if [ ! -f "$DISK" ] && [ ! -f "$CONFIG" ]; then
-	cp "$SCRIPT_DIR/alpine.default.cfg" "$CONFIG"
+	cp "$SCRIPT_DIR/config/alpine.default.cfg" "$CONFIG"
 	step "Created $CONFIG with the default settings"
 	echo "    Edit it (hostname, time zone, users, ...), then run $0 again to build the disk."
 	exit 1
@@ -156,7 +156,7 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 
 		# Put the setup script and its config on the boot partition (mounted in the guest at /media/mmcblk0p1)
 		step "Copying setup.sh and alpine.cfg to the boot partition"
-		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/setup.sh" "$CONFIG" ::
+		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/firmware/setup.sh" "$CONFIG" ::
 		mcopy -o -i "$IMG@@$OFFSET" "$SSH_KEY.pub" ::authorized_keys
 
 		step "Converting image to qcow2: $DISK"
