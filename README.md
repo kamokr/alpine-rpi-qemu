@@ -89,24 +89,47 @@ To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it ag
 
 ## What `run.sh` does
 
-- Downloads `alpine-rpi-<version>-aarch64.img.gz` and extracts the kernel, initramfs
-  and Pi 4 device tree from the boot partition.
-- Grows the image to 2 GiB (QEMU's SD card size must be a power of two): the FAT
-  boot partition grows to 1 GiB, and a second 1 GiB partition is added for storage
-  (`setup.sh` formats it as f2fs).
-- Enables `dtoverlay=disable-bt` in `usercfg.txt`.
-- Generates `data/id_ed25519`, then copies its public key (as `authorized_keys`)
-  and `setup.sh` and `alpine.cfg` to the boot partition.
-- Converts the image to `data/alpine.aarch64.qcow2`.
-- On every start, patches the device tree for QEMU:
-  - disables Bluetooth, so its driver leaves the serial port alone;
-  - enables the DWC2 USB controller, which QEMU emulates (the real Pi 4 uses PCIe
-    USB, which QEMU does not), needed for the USB keyboard, mouse and network;
-  - adds the upper 1 GiB of RAM, which QEMU leaves out (without it the guest sees
-    only ~0.9 GiB of the 2 GiB);
-  - swaps the `mmc0` and `mmc1` aliases, so the SD card is `mmcblk0` as on a real Pi 4
-    (QEMU attaches it to a different SD controller).
-- Boots QEMU with 4 cores and 2 GiB of RAM, console on both serial and screen.
+`run.sh` builds the emulated SD card if there isn't one yet, then boots it in QEMU. It
+needs no root, and keeps everything it creates in `data/`, except `alpine.cfg`.
+
+### Building the disk
+
+This happens on the first run, and again after `./run.sh clean`:
+
+1. If `alpine.cfg` is missing, creates it with the default settings and exits, so you can
+   edit it first.
+2. Generates an SSH key pair, `data/id_ed25519`, for logging in to the guest.
+3. Downloads the latest stable Alpine image for the Raspberry Pi.
+4. Copies the kernel, initramfs and Pi 4 device tree out of the image. QEMU can't run the
+   Pi's firmware, so it loads these files directly.
+5. Grows the image to 2 GiB, because QEMU needs an SD card size that is a power of two:
+
+   | Partition | Size | Contents |
+   |---|---|---|
+   | `mmcblk0p1` | 1 GiB, FAT32 | boot files, saved configuration, package cache |
+   | `mmcblk0p2` | 1 GiB | storage, formatted as f2fs by `setup.sh` |
+
+6. Copies `setup.sh`, `alpine.cfg` and the public SSH key (as `authorized_keys`) to the
+   boot partition.
+7. Converts the image to `data/alpine.aarch64.qcow2`, the disk that QEMU uses.
+
+### Booting it
+
+Every run starts QEMU with 4 cores, 2 GiB of RAM and a USB keyboard, mouse and network
+adapter. See [Connecting](#connecting) for the ways to reach the guest.
+
+QEMU's Raspberry Pi 4 differs from the real board, so `run.sh` first makes a patched copy
+of the device tree. Only QEMU uses it; the SD card keeps the original.
+
+| Change | Reason |
+|---|---|
+| Bluetooth off | its driver would take over the serial port used for the console |
+| DWC2 USB controller on | the real board's USB is on PCIe, which QEMU doesn't emulate |
+| upper 1 GiB of RAM added | QEMU leaves it out, so the guest would see only about 0.9 GiB |
+| `mmc0` and `mmc1` swapped | makes the SD card `mmcblk0`, as on a real Pi 4; QEMU attaches it to a different controller |
+
+Only building the disk needs an internet connection; an existing disk boots without one.
+`run.sh` never upgrades an existing disk: to get a newer Alpine release, rebuild it.
 
 ## What `setup.sh` does
 

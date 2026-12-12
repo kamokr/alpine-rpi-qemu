@@ -3,8 +3,6 @@
 set -euo pipefail
 
 ARCH="aarch64"
-LAST_ISO=$(wget -qO- "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$ARCH/latest-releases.yaml" | grep "iso: alpine-rpi" | cut -d':' -f2- | tr -d '[:space:]')
-VERSION=$(echo $LAST_ISO | cut -d'-' -f3)
 
 # All created files live here, next to this script
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -12,9 +10,6 @@ DATA="$SCRIPT_DIR/data"
 mkdir -p "$DATA"
 
 SSH_PORT="2221"
-IMG_NAME="alpine-rpi-$VERSION-$ARCH.img"
-IMG="$DATA/$IMG_NAME"
-URL_DISTR="https://dl-cdn.alpinelinux.org/alpine/v${VERSION%.*}/releases/$ARCH/$IMG_NAME.gz"   # 3.25.0 -> v3.25
 KERNEL="$DATA/vmlinuz-rpi"
 INITRD="$DATA/initramfs-rpi"
 DTB="$DATA/bcm2711-rpi-4-b.dtb"
@@ -170,6 +165,18 @@ EOF
 
 # Download Alpine image and convert it for QEMU
 if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB" ]; then
+	# Look up the latest version only here, so an existing disk boots without a network
+	step "Looking up the latest Alpine version"
+	LAST_ISO=$(wget -qO- "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$ARCH/latest-releases.yaml" | grep "iso: alpine-rpi" | cut -d':' -f2- | tr -d '[:space:]') || true
+	VERSION=$(echo "$LAST_ISO" | cut -d'-' -f3)
+	if [ -z "$VERSION" ]; then
+		step "ERROR: cannot get the latest Alpine version, check the internet connection"
+		exit 1
+	fi
+	IMG_NAME="alpine-rpi-$VERSION-$ARCH.img"
+	IMG="$DATA/$IMG_NAME"
+	URL_DISTR="https://dl-cdn.alpinelinux.org/alpine/v${VERSION%.*}/releases/$ARCH/$IMG_NAME.gz"   # 3.25.0 -> v3.25
+
 	if [ ! -f "$IMG" ]; then
 		if [ ! -f "$IMG.gz" ]; then
 			step "Downloading Alpine image: $URL_DISTR"
