@@ -243,11 +243,23 @@ To change it on a card already in use, edit the file on its boot partition and r
 The script needs `python3`, but not root. The image contains the guest's SSH host keys,
 so don't publish it.
 
+## GUI apps on the framebuffer
+
+Each guide builds the same small example app, which draws straight to the screen without
+X11 or Wayland:
+
+| Guide | Toolkit |
+|---|---|
+| [docs/qt5.md](docs/qt5.md) | PyQt5 |
+| [docs/lvgl.md](docs/lvgl.md) | LVGL in C |
+| [docs/lvgl-python.md](docs/lvgl-python.md) | LVGL from Python |
+| [docs/avalonia.md](docs/avalonia.md) | Avalonia (C#) |
+
 ## Notes and limitations
 
 - Emulation is slow: everything runs on QEMU's software CPU (TCG).
 - QEMU emulates no GPU, so graphics go through the plain framebuffer (`/dev/fb0`).
-  See [qt5.md](qt5.md) for running a PyQt5 app on it.
+  See [GUI apps](#gui-apps-on-the-framebuffer) for what works on it.
 - QEMU's `raspi4b` supports at most 2 GiB of RAM.
 - The guest uses a static address because its USB network device gets a random MAC
   on every boot. With DHCP, a reboot inside the guest would get a new address, and
