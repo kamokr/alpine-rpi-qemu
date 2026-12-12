@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Boot the SD card image made by make-image.sh in QEMU, to check it before
-# writing it to a card. Usage: ./run-image.sh [image]   (default: data/sdcard.img)
+# writing it to a card. Usage: ./run-image.sh [image]   (default: build/sdcard.img)
 # The image is not changed: everything the guest writes is dropped on exit.
 
 set -euo pipefail
@@ -13,7 +13,7 @@ case "${1:-}" in
 		exit 1
 		;;
 esac
-IMG="${1:-$DATA/sdcard.img}"
+IMG="${1:-$BUILD/sdcard.img}"
 
 need partx mcopy qemu-system-aarch64
 [ -f "$IMG" ] || die "$IMG not found, run ./make-image.sh first"

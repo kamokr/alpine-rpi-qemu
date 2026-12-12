@@ -3,21 +3,23 @@
 set -euo pipefail
 
 source "$(dirname "$0")/lib/common.sh"
-mkdir -p "$DATA"
+mkdir -p "$BUILD"
 
 ARCH="aarch64"
-KERNEL="$DATA/vmlinuz-rpi"
-INITRD="$DATA/initramfs-rpi"
-DTB="$DATA/bcm2711-rpi-4-b.dtb"
-SSH_KEY="$DATA/id_ed25519"   # key for logging in to the guest; its .pub goes on the boot partition
+KERNEL="$BUILD/vmlinuz-rpi"
+INITRD="$BUILD/initramfs-rpi"
+DTB="$BUILD/bcm2711-rpi-4-b.dtb"
+# Key for logging in to the guest; its .pub goes on the boot partition. Not in $BUILD,
+# so "clean" keeps it: cards already written accept only this key.
+SSH_KEY="$SCRIPT_DIR/config/id_ed25519"
 
-# Command line: no argument = set up and run, "clean" = delete everything in $DATA
+# Command line: no argument = set up and run, "clean" = delete everything in $BUILD
 case "${1:-}" in
 	"")
 		;;
 	clean)
-		step "Deleting contents of $DATA"
-		find "$DATA" -mindepth 1 -delete
+		step "Deleting contents of $BUILD"
+		find "$BUILD" -mindepth 1 -delete
 		exit 0
 		;;
 	*)
@@ -90,7 +92,7 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 		die "cannot get the latest Alpine version, check the internet connection"
 	fi
 	IMG_NAME="alpine-rpi-$VERSION-$ARCH.img"
-	IMG="$DATA/$IMG_NAME"
+	IMG="$BUILD/$IMG_NAME"
 	URL_DISTR="https://dl-cdn.alpinelinux.org/alpine/v${VERSION%.*}/releases/$ARCH/$IMG_NAME.gz"   # 3.25.0 -> v3.25
 
 	if [ ! -f "$IMG" ]; then
@@ -156,7 +158,7 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 
 		# Put the setup script and its config on the boot partition (mounted in the guest at /media/mmcblk0p1)
 		step "Copying setup.sh and alpine.cfg to the boot partition"
-		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/firmware/setup.sh" "$CONFIG" ::
+		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/lib/setup.sh" "$CONFIG" ::
 		mcopy -o -i "$IMG@@$OFFSET" "$SSH_KEY.pub" ::authorized_keys
 
 		step "Converting image to qcow2: $DISK"

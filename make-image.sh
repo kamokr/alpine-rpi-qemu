@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build a raw SD card image for a real Raspberry Pi 4 from the QEMU disk.
-# Usage: ./make-image.sh [output.img]     (default: data/sdcard.img)
+# Usage: ./make-image.sh [output.img]     (default: build/sdcard.img)
 # Needs no root. The QEMU disk is only read; shut the guest down first.
 
 set -euo pipefail
@@ -15,7 +15,7 @@ case "${1:-}" in
 		exit 1
 		;;
 esac
-OUT="${1:-$DATA/sdcard.img}"
+OUT="${1:-$BUILD/sdcard.img}"
 
 need qemu-img partx mcopy mdir python3
 [ -f "$DISK" ] || die "$DISK not found, run ./run.sh first"

@@ -457,7 +457,7 @@ running):
 
 ```sh
 tar -C ~/fbdemo/out -czf - . |
-    ssh -i data/id_ed25519 -p 2221 root@localhost 'mkdir -p fbdemo && tar -C fbdemo -xzf -'
+    ssh -i config/id_ed25519 -p 2221 root@localhost 'mkdir -p fbdemo && tar -C fbdemo -xzf -'
 ```
 
 Under QEMU this takes about a minute and a half, less than half as long as

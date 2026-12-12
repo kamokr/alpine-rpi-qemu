@@ -6,7 +6,7 @@ a Raspberry Pi until the image is done.
 
 1. `run.sh` downloads the official Alpine Raspberry Pi image, prepares it for QEMU's
    emulated Raspberry Pi 4 (`raspi4b`) and boots it.
-2. `firmware/setup.sh`, run once inside the guest, configures networking, NTP, package
+2. `lib/setup.sh`, run once inside the guest, configures networking, NTP, package
    repositories, key-only SSH and more, using the settings in `config/alpine.cfg`. It saves
    everything to the emulated SD card with `lbu`.
 3. `make-image.sh` turns the result into an
@@ -23,12 +23,11 @@ Other models are planned.
 | Path | Contents |
 |---|---|
 | `run.sh`, `make-image.sh`, `run-image.sh`, `ssh.sh` | the commands you run on the host |
-| `config/` | settings: `alpine.cfg` for the system, `usercfg.txt` for the Pi's firmware |
-| `firmware/` | `setup.sh`, which is copied to the SD card and runs on the Pi |
-| `lib/` | code shared by the scripts, and the device tree patch for QEMU |
+| `config/` | settings (`alpine.cfg` for the system, `usercfg.txt` for the Pi's firmware) and the SSH key pair |
+| `lib/` | `setup.sh`, which is copied to the SD card and runs on the Pi; code shared by the scripts; the device tree patch for QEMU |
 | `docs/` | guides for GUI apps |
 | `reference/` | third-party files, for reference only |
-| `data/` | everything the scripts create |
+| `build/` | downloads, the QEMU disk and the SD card image; everything here can be rebuilt |
 
 ## Requirements
 
@@ -60,7 +59,7 @@ for the emulated HDMI screen.
    ./run.sh
    ```
 
-   This run downloads the image (into `data/`), builds the disk and generates an
+   This run downloads the image (into `build/`), builds the disk and generates an
    SSH key pair. Later runs boot the existing disk.
 
 3. Log in as `root` (no password) on the QEMU window or in the terminal running
@@ -74,7 +73,7 @@ for the emulated HDMI screen.
 
    ```sh
    ./ssh.sh
-   # or: ssh -i data/id_ed25519 -p 2221 root@localhost
+   # or: ssh -i config/id_ed25519 -p 2221 root@localhost
    ```
 
 5. Build the SD card image. In the guest, save any later changes and shut down:
@@ -87,13 +86,13 @@ for the emulated HDMI screen.
    Then, on the host:
 
    ```sh
-   ./make-image.sh            # writes data/sdcard.img
+   ./make-image.sh            # writes build/sdcard.img
    ```
 
    See [below](#sd-card-image-for-a-real-pi-4) for how to check the image and write it
    to a card.
 
-To start over, delete everything in `data/` (`config/` is kept) and run it again:
+To start over, delete everything in `build/` (`config/`, with your settings and SSH key, is kept) and run it again:
 
 ```sh
 ./run.sh clean
@@ -103,7 +102,8 @@ To start over, delete everything in `data/` (`config/` is kept) and run it again
 ## What `run.sh` does
 
 `run.sh` builds the emulated SD card if there isn't one yet, then boots it in QEMU. It
-needs no root, and keeps everything it creates in `data/`, except `config/alpine.cfg`.
+needs no root, and keeps everything it creates in `build/`, except `config/alpine.cfg` and
+the SSH key pair.
 
 ### Building the disk
 
@@ -111,7 +111,8 @@ This happens on the first run, and again after `./run.sh clean`:
 
 1. If `config/alpine.cfg` is missing, creates it with the default settings and exits, so you can
    edit it first.
-2. Generates an SSH key pair, `data/id_ed25519`, for logging in to the guest.
+2. Generates an SSH key pair, `config/id_ed25519`, for logging in to the guest, if there
+   isn't one yet.
 3. Downloads the latest stable Alpine image for the Raspberry Pi.
 4. Copies the kernel, initramfs and Pi 4 device tree out of the image. QEMU can't run the
    Pi's firmware, so it loads these files directly.
@@ -122,9 +123,9 @@ This happens on the first run, and again after `./run.sh clean`:
    | `mmcblk0p1` | 1 GiB, FAT32 | boot files, saved configuration, package cache |
    | `mmcblk0p2` | 1 GiB | storage, formatted as f2fs by `setup.sh` |
 
-6. Copies `firmware/setup.sh`, `config/alpine.cfg` and the public SSH key (as `authorized_keys`) to the
+6. Copies `lib/setup.sh`, `config/alpine.cfg` and the public SSH key (as `authorized_keys`) to the
    boot partition.
-7. Converts the image to `data/alpine.aarch64.qcow2`, the disk that QEMU uses.
+7. Converts the image to `build/alpine.aarch64.qcow2`, the disk that QEMU uses.
 
 ### Booting it
 
@@ -161,7 +162,7 @@ saves the result to the SD card. It goes through these steps in order:
 | Keyboard, time zone, device manager | `KEYMAPOPTS`, `TIMEZONEOPTS`, `DEVDOPTS` | not changed (US, UTC, `mdev`) |
 | Extra packages | `PACKAGESOPTS` | `nano` |
 | User | `USEROPTS`, `USERSSHKEY` | none, only `root` |
-| SSH | `SSHDOPTS`, `ROOTSSHKEY`, `SSHKEYONLY` | OpenSSH, login with `data/id_ed25519` only, passwords disabled |
+| SSH | `SSHDOPTS`, `ROOTSSHKEY`, `SSHKEYONLY` | OpenSSH, login with `config/id_ed25519` only, passwords disabled |
 | Storage | `STORAGEOPTS` | `mmcblk0p2`, mounted at `/mnt/storage0` at boot; formatted as f2fs if it has no filesystem yet |
 | Save | | `lbu commit -d` |
 
@@ -196,7 +197,7 @@ option. The differences are:
 |---|---|
 | Screen, keyboard and mouse | QEMU GTK window |
 | Serial console | the terminal running `run.sh` |
-| SSH | `localhost:2221`, key `data/id_ed25519` |
+| SSH | `localhost:2221`, key `config/id_ed25519` |
 | QEMU monitor | `telnet localhost 4444` |
 
 ## SD card image for a real Pi 4
@@ -205,8 +206,8 @@ option. The differences are:
 a real SD card. Save and shut down the guest first (`lbu commit -d`, then `poweroff`):
 
 ```sh
-./make-image.sh            # writes data/sdcard.img
-sudo dd if=data/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # erases sdX
+./make-image.sh            # writes build/sdcard.img
+sudo dd if=build/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # erases sdX
 ```
 
 To check the image in QEMU before writing it, run `./run-image.sh` (not while `run.sh`
@@ -281,5 +282,5 @@ X11 or Wayland:
   on `eth0` supplies one.
 - `setup.sh` and `alpine.cfg` are copied to the disk only when the disk is built. After
   editing them, run `./run.sh clean` or copy the new versions into the guest yourself.
-- `data/` holds the downloaded image, the disk and the SSH private key. It is
-  listed in `.gitignore`; keep it out of the repository.
+- `config/id_ed25519` is the SSH private key, the only one your Pi accepts. Back it up, and
+  keep it out of the repository (git ignores it). `./run.sh clean` doesn't delete it.

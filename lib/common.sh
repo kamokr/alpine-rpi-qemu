@@ -1,9 +1,9 @@
 # Shared by run.sh, make-image.sh and run-image.sh, which source it.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA="$SCRIPT_DIR/data"                     # everything the scripts create
-DISK="$DATA/alpine.aarch64.qcow2"           # the disk run.sh builds and boots
-DTB_QEMU="$DATA/bcm2711-rpi-4-b-qemu.dtb"   # Pi 4 device tree patched by run.sh
+BUILD="$SCRIPT_DIR/build"                   # everything that can be rebuilt
+DISK="$BUILD/alpine.aarch64.qcow2"          # the disk run.sh builds and boots
+DTB_QEMU="$BUILD/bcm2711-rpi-4-b-qemu.dtb"  # Pi 4 device tree patched by run.sh
 SSH_PORT="2221"                             # forwarded to the guest; ssh.sh uses it too
 
 step() {
