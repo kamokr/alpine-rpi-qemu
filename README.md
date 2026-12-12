@@ -110,42 +110,49 @@ To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it ag
 
 ## What `setup.sh` does
 
-| Step | Details |
-|---|---|
-| Network | `usb0` with static `10.0.2.15` for QEMU (see below), DNS `10.0.2.3`; `eth0` with DHCP for a real Pi |
-| Clock | one-shot NTP sync, then BusyBox `ntpd` at boot (the Pi has no RTC) |
-| Persistence | `setup-lbu` on the boot partition (`mmcblk0p1`) |
-| Storage | formats `mmcblk0p2` as f2fs (only if it has no filesystem yet) and mounts it at `/mnt/storage0` at boot |
-| Packages | first mirror plus community repository, package cache on the SD card |
-| SSH | OpenSSH, key login only; root allowed with a key, passwords disabled |
+`setup.sh` configures the running system from `alpine.cfg`, without asking anything, and
+saves the result to the SD card. It goes through these steps in order:
 
-It ends with `lbu commit -d`. In diskless mode the root filesystem lives in RAM, so
-run `lbu commit` after any later change you want to keep.
+| Step | Options in `alpine.cfg` | Default |
+|---|---|---|
+| Hostname | `HOSTNAMEOPTS` | not changed (`localhost`) |
+| Network | `INTERFACESOPTS`, `WIFIOPTS`, `DNSOPTS` | `eth0` with DHCP for a real Pi; `usb0` with static `10.0.2.15` and DNS `10.0.2.3` for QEMU ([why](#notes-and-limitations)) |
+| Proxy | `PROXYOPTS` | none |
+| Clock | `NTPOPTS` | sync now, then BusyBox `ntpd` at boot (the Pi has no clock battery) |
+| Config storage | `LBUOPTS` | boot partition (`mmcblk0p1`) |
+| Package repositories | `APKREPOSOPTS` | first mirror, main and community |
+| Package cache | `APKCACHEOPTS` | on the boot partition, so the Pi can boot without a network |
+| Keyboard, time zone, device manager | `KEYMAPOPTS`, `TIMEZONEOPTS`, `DEVDOPTS` | not changed (US, UTC, `mdev`) |
+| Extra packages | `PACKAGESOPTS` | `nano` |
+| User | `USEROPTS`, `USERSSHKEY` | none, only `root` |
+| SSH | `SSHDOPTS`, `ROOTSSHKEY`, `SSHKEYONLY` | OpenSSH, login with `data/id_ed25519` only, passwords disabled |
+| Storage | `STORAGEOPTS` | `mmcblk0p2`, mounted at `/mnt/storage0` at boot; formatted as f2fs if it has no filesystem yet |
+| Save | | `lbu commit -d` |
+
+It stops at the first serious error, before saving anything. You can run it again after
+fixing the problem or changing the config: an existing user or storage filesystem is kept.
+
+The root filesystem lives in RAM, so anything you change later is lost at reboot unless
+you run `lbu commit -d`. `lbu` saves `/etc`, root's SSH key and the extra user's home
+directory; add other paths with `lbu include <path>`.
+
+**`setup.sh` doesn't set a root password**, so anyone at the screen or serial console can
+log in. To set one, run `passwd root`, then `lbu commit -d`.
 
 ### Configuration: `alpine.cfg`
 
-`setup.sh` takes its settings from `alpine.cfg`, next to it on the boot partition; the
-table above describes the defaults. `run.sh` creates `alpine.cfg` from
-`alpine.default.cfg` if it is missing when a disk is built, and git ignores it, so your
-settings stay out of the repository. Edit `alpine.cfg` before building the disk, or pass
-another file: `sh setup.sh <config file>`. It uses the option names of a `setup-alpine`
-answer file (`HOSTNAMEOPTS`, `TIMEZONEOPTS`, `USEROPTS`, ...), described in its comments,
-plus three of its own:
+Edit `alpine.cfg` before building the disk: `run.sh` copies it to the boot partition, next
+to `setup.sh`. If it is missing, `run.sh` creates it from `alpine.default.cfg`. Git ignores
+it, so your settings stay out of the repository. To use another file, pass it as an
+argument: `sh setup.sh <config file>`.
 
-| Option | Meaning |
-|---|---|
-| `SSHKEYONLY` | `yes`: SSH login with a key only, passwords disabled |
-| `PACKAGESOPTS` | packages to install |
-| `STORAGEOPTS` | storage partition and its mount point |
+The format is that of a `setup-alpine` answer file, and the comments in it describe every
+option. The differences are:
 
-Differences from `setup-alpine`:
-
-- It never asks: an option that is `none`, empty or missing is skipped.
-- It doesn't set a root password, so console login stays without one.
-- It sets up diskless systems only, so `DISKOPTS` must be `none`.
-
-It stops at the first serious error, before saving anything to the SD card. After
-changing the config you can run it again; an existing user or storage filesystem is kept.
+- An option that is `none`, empty or missing is skipped; `setup-alpine` would ask.
+- `SSHKEYONLY`, `PACKAGESOPTS` and `STORAGEOPTS` are additions.
+- `ROOTSSHKEY` can also be a file.
+- `DISKOPTS` must be `none`, because `setup.sh` sets up diskless systems only.
 
 ## Connecting
 
