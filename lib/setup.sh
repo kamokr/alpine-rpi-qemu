@@ -80,10 +80,12 @@ if enabled "$HOSTNAMEOPTS"; then
 	sed -i "s/^127\.0\.0\.1.*/127.0.0.1\t$(hostname) localhost.localdomain localhost/" /etc/hosts
 fi
 
-# The message shown after login
-if enabled "$MOTDOPTS"; then
+# The message shown after login. Unlike other options, an empty value is not
+# skipped: it clears the message.
+if [ "${MOTDOPTS-none}" != none ]; then
 	step "Login message (/etc/motd)"
-	printf '%s\n' "$MOTDOPTS" > /etc/motd
+	printf '%s' "$MOTDOPTS" > /etc/motd
+	[ -z "$MOTDOPTS" ] || echo >> /etc/motd
 fi
 
 # 3. Network

@@ -188,6 +188,7 @@ The format is that of a `setup-alpine` answer file, and the comments in it descr
 option. The differences are:
 
 - An option that is `none`, empty or missing is skipped; `setup-alpine` would ask.
+  Only `MOTDOPTS` differs: if it is empty, the login message is removed.
 - `SSHKEYONLY`, `MOTDOPTS`, `PACKAGESOPTS` and `STORAGEOPTS` are additions.
 - `ROOTSSHKEY` can also be a file.
 - `DISKOPTS` must be `none`, because `setup.sh` sets up diskless systems only.
