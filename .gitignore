@@ -1,2 +1,4 @@
 # Downloads, disk image, generated DTB and SSH key pair (private key!)
 data/
+# Your own settings, created by run.sh from alpine.default.cfg
+/alpine.cfg

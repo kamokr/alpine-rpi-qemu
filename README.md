@@ -23,33 +23,40 @@ for the emulated HDMI screen.
 
 ## Quick start
 
-1. Build the disk and boot the guest:
+1. Create the config file, `alpine.cfg`:
 
    ```sh
    ./run.sh
    ```
 
-   The first run downloads the image (into `data/`), builds the disk and generates an
+   If there is no `alpine.cfg` yet, `run.sh` creates it with the default settings and
+   exits. Edit it to choose the hostname, time zone, users and so on
+   (see [below](#configuration-alpinecfg)). The defaults work as they are.
+
+2. Build the disk and boot the guest:
+
+   ```sh
+   ./run.sh
+   ```
+
+   This run downloads the image (into `data/`), builds the disk and generates an
    SSH key pair. Later runs boot the existing disk.
 
-2. Log in as `root` (no password) on the QEMU window or in the terminal running
+3. Log in as `root` (no password) on the QEMU window or in the terminal running
    `run.sh` (serial console), then run the setup script from the boot partition:
 
    ```sh
    sh /media/mmcblk0p1/setup.sh
    ```
 
-   To choose the hostname, time zone, users and so on, edit `alpine.cfg` before step 1
-   (see [below](#configuration-alpinecfg)).
-
-3. From the host, connect over SSH:
+4. From the host, connect over SSH:
 
    ```sh
    ./ssh.sh
    # or: ssh -i data/id_ed25519 -p 2221 root@localhost
    ```
 
-To start over, delete everything `run.sh` created and run it again:
+To start over, delete everything in `data/` (`alpine.cfg` is kept) and run it again:
 
 ```sh
 ./run.sh clean
@@ -94,7 +101,9 @@ run `lbu commit` after any later change you want to keep.
 ### Configuration: `alpine.cfg`
 
 `setup.sh` takes its settings from `alpine.cfg`, next to it on the boot partition; the
-table above describes the defaults. Edit `alpine.cfg` before building the disk, or pass
+table above describes the defaults. `run.sh` creates `alpine.cfg` from
+`alpine.default.cfg` if it is missing when a disk is built, and git ignores it, so your
+settings stay out of the repository. Edit `alpine.cfg` before building the disk, or pass
 another file: `sh setup.sh <config file>`. It uses the option names of a `setup-alpine`
 answer file (`HOSTNAMEOPTS`, `TIMEZONEOPTS`, `USEROPTS`, ...), described in its comments,
 plus three of its own:
