@@ -36,7 +36,7 @@ for the emulated HDMI screen.
    `run.sh` (serial console), then run the setup script from the boot partition:
 
    ```sh
-   sh /media/mmcblk1p1/setup.sh
+   sh /media/mmcblk0p1/setup.sh
    ```
 
 3. From the host, connect over SSH:
@@ -69,7 +69,9 @@ To start over, delete everything `run.sh` created and run it again:
   - enables the DWC2 USB controller, which QEMU emulates (the real Pi 4 uses PCIe
     USB, which QEMU does not), needed for the USB keyboard, mouse and network;
   - adds the upper 1 GiB of RAM, which QEMU leaves out (without it the guest sees
-    only ~0.9 GiB of the 2 GiB).
+    only ~0.9 GiB of the 2 GiB);
+  - swaps the `mmc0` and `mmc1` aliases, so the SD card is `mmcblk0` as on a real Pi 4
+    (QEMU attaches it to a different SD controller).
 - Boots QEMU with 4 cores and 2 GiB of RAM, console on both serial and screen.
 
 ## What `setup.sh` does
@@ -78,8 +80,8 @@ To start over, delete everything `run.sh` created and run it again:
 |---|---|
 | Network | `usb0` with static `10.0.2.15` for QEMU (see below), DNS `10.0.2.3`; `eth0` with DHCP for a real Pi |
 | Clock | one-shot NTP sync, then BusyBox `ntpd` at boot (the Pi has no RTC) |
-| Persistence | `setup-lbu` on the boot partition (`mmcblk1p1`) |
-| Storage | formats `mmcblk1p2` as f2fs (only if it has no filesystem yet) and mounts it at `/mnt/storage0` at boot |
+| Persistence | `setup-lbu` on the boot partition (`mmcblk0p1`) |
+| Storage | formats `mmcblk0p2` as f2fs (only if it has no filesystem yet) and mounts it at `/mnt/storage0` at boot |
 | Packages | first mirror plus community repository, package cache on the SD card |
 | SSH | OpenSSH, key login only; root allowed with a key, passwords disabled |
 
@@ -106,12 +108,21 @@ sudo dd if=data/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # eras
 ```
 
 To check the image in QEMU before writing it, run `./run-image.sh` (not while `run.sh`
-is running: both use the same ports). `./ssh.sh` connects to it as usual. The card shows
-up as `mmcblk0`, as on a real Pi, and nothing the guest writes is saved to the image.
+is running: both use the same ports). `./ssh.sh` connects to it as usual. Nothing the
+guest writes is saved to the image.
 
-The card is `mmcblk1` in QEMU but `mmcblk0` on a real Pi 4, so the script renames it in
-the saved config and in `setup.sh`, in the image only. It needs `python3`, but not root.
-The image contains the guest's SSH host keys, so don't publish it.
+The script needs `python3`, but not root. The image contains the guest's SSH host keys,
+so don't publish it.
+
+Disks made by older versions of `run.sh` have the SD card saved as `mmcblk1` and won't
+boot correctly with the current one. `make-image.sh` fixes the name in the image, so
+convert the image back to update such a disk:
+
+```sh
+./make-image.sh
+mv data/alpine.aarch64.qcow2 data/alpine.aarch64.qcow2.old
+qemu-img convert -O qcow2 data/sdcard.img data/alpine.aarch64.qcow2
+```
 
 ## Notes and limitations
 

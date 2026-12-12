@@ -250,9 +250,9 @@ In diskless mode the home directory is in RAM and is lost on reboot. To keep onl
 the finished program, copy it to the SD card:
 
 ```sh
-mount -o remount,rw /media/mmcblk1p1
-cp demo /media/mmcblk1p1/
-mount -o remount,ro /media/mmcblk1p1
+mount -o remount,rw /media/mmcblk0p1
+cp demo /media/mmcblk0p1/
+mount -o remount,ro /media/mmcblk0p1
 ```
 
 The program needs nothing but the C library at run time, so `build-base` and the

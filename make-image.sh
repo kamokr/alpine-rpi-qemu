@@ -52,10 +52,10 @@ qemu-img convert -p -f qcow2 -O raw "$DISK" "$PART"
 
 FAT="$PART@@$(( $(partx -g -o START -n 1 "$PART") * 512 ))"
 
-# The SD card is mmcblk1 in QEMU but mmcblk0 on a real Pi 4 (device tree alias
-# mmc0 = emmc2). Rename it in setup.sh and in the config saved by lbu
-# (fstab, lbu.conf, apk repositories and cache link).
-step "Renaming mmcblk1 to mmcblk0 in the saved config"
+# Only for disks made before run.sh named the SD card mmcblk0 (it was mmcblk1):
+# rename it in setup.sh and in the config saved by lbu (fstab, lbu.conf, apk
+# repositories and cache link). Newer disks have nothing to rename.
+step "Renaming any old mmcblk1 to mmcblk0 in the saved config"
 mcopy -n -m -i "$FAT" ::setup.sh "$WORK/setup.sh"
 sed -i 's/mmcblk1/mmcblk0/g' "$WORK/setup.sh"
 mcopy -o -m -i "$FAT" "$WORK/setup.sh" ::setup.sh

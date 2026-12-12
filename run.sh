@@ -114,6 +114,19 @@ make_qemu_dtb() {
             };
         };
     };
+
+    fragment@3 {
+        target-path = "/aliases";
+/*
+ * Swap mmc0 and mmc1 so the SD card is mmcblk0, as on a real Pi 4. Linux
+ * numbers the controllers by these aliases. The real board has the card on
+ * emmc2 (mmc0); QEMU puts it on mmcnr (mmc1, Wi-Fi on the real board).
+ */
+        __overlay__ {
+            mmc0 = "/soc/mmcnr@7e300000";
+            mmc1 = "/emmc2bus/mmc@7e340000";
+        };
+    };
 };
 EOF
 
@@ -135,6 +148,12 @@ EOF
     STATUS=$(fdtget -t s "$DTB_QEMU" /soc/usb@7e980000 status)
     if [ "$STATUS" != "okay" ]; then
         step "ERROR: USB node status is '$STATUS'"
+        exit 1
+    fi
+
+    STATUS=$(fdtget -t s "$DTB_QEMU" /aliases mmc0)
+    if [ "$STATUS" != "/soc/mmcnr@7e300000" ]; then
+        step "ERROR: mmc0 alias is '$STATUS'"
         exit 1
     fi
 }
@@ -222,7 +241,7 @@ if [ ! -f "$DISK" ] || [ ! -f "$KERNEL" ] || [ ! -f "$INITRD" ] || [ ! -f "$DTB"
 		# # Write the updated configuration back to the FAT partition.
 		# mcopy -o -i "$IMG@@$OFFSET" "$WORK/usercfg.txt" ::usercfg.txt
 
-		# Put setup.sh on the boot partition (mounted in the guest at /media/mmcblk1p1)
+		# Put setup.sh on the boot partition (mounted in the guest at /media/mmcblk0p1)
 		step "Copying setup.sh to the boot partition"
 		mcopy -o -i "$IMG@@$OFFSET" "$SCRIPT_DIR/setup.sh" ::setup.sh
 		mcopy -o -i "$IMG@@$OFFSET" "$SSH_KEY.pub" ::authorized_keys

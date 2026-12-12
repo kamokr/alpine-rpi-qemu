@@ -30,7 +30,7 @@ setup-ntp busybox       # enables + starts the busybox ntpd service (default run
 # setup-ntp chrony
 date
 
-setup-lbu mmcblk1p1
+setup-lbu mmcblk0p1
 
 # 4. Save the config to the SD card so it survives a reboot
 # lbu commit -d
@@ -39,14 +39,14 @@ setup-lbu mmcblk1p1
 setup-apkrepos -c -1    # -1: pick the first mirror (dl-cdn), -c: also enable community
 apk update
 
-setup-apkcache /media/mmcblk1p1/cache   # or: mkdir -p /media/mmcblk1p1/cache && ln -s /media/mmcblk0p1/cache /etc/apk/cache
+setup-apkcache /media/mmcblk0p1/cache   # or: mkdir -p /media/mmcblk0p1/cache && ln -s /media/mmcblk0p1/cache /etc/apk/cache
 apk cache sync                          # copy already-installed packages into it
 # lbu commit -d                           # save repositories + world to the SD card
 
 apk add openssh
 
 # 6. SSH: key login only. run.sh put the public key on the boot partition.
-KEYS=/media/mmcblk1p1/authorized_keys
+KEYS=/media/mmcblk0p1/authorized_keys
 if [ ! -s "$KEYS" ]; then
 	echo "ERROR: $KEYS missing, refusing to disable password login" >&2
 	exit 1
@@ -74,9 +74,9 @@ rc-update add sshd default
 
 apk add nano
 
-# 7. Storage partition (run.sh created it): f2fs on mmcblk1p2 at /mnt/storage0.
+# 7. Storage partition (run.sh created it): f2fs on mmcblk0p2 at /mnt/storage0.
 # f2fs is built into the rpi kernel; f2fs-tools is only needed for mkfs/fsck.
-STORAGE_DEV=/dev/mmcblk1p2
+STORAGE_DEV=/dev/mmcblk0p2
 STORAGE_MNT=/mnt/storage0
 if [ -b "$STORAGE_DEV" ]; then
 	apk add f2fs-tools

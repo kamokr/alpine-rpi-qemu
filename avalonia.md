@@ -503,14 +503,14 @@ program on the SD card, and keep the two libraries installed (`setup.sh` set up 
 package cache on the SD card):
 
 ```sh
-mount -o remount,rw /media/mmcblk1p1
-cp -r ~/fbdemo /media/mmcblk1p1/
-mount -o remount,ro /media/mmcblk1p1
+mount -o remount,rw /media/mmcblk0p1
+cp -r ~/fbdemo /media/mmcblk0p1/
+mount -o remount,ro /media/mmcblk0p1
 lbu commit -d
 ```
 
 After a reboot, run it from there:
 
 ```sh
-/media/mmcblk1p1/fbdemo/FbDemo
+/media/mmcblk0p1/fbdemo/FbDemo
 ```

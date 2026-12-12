@@ -344,10 +344,10 @@ one file, so keep it and the program on the SD card, and keep Python installed
 (`setup.sh` set up a package cache on the SD card):
 
 ```sh
-mount -o remount,rw /media/mmcblk1p1
-mkdir -p /media/mmcblk1p1/lvgl-py
-cp ~/lvpy/lib/python3*/site-packages/lvgl.*.so main.py /media/mmcblk1p1/lvgl-py/
-mount -o remount,ro /media/mmcblk1p1
+mount -o remount,rw /media/mmcblk0p1
+mkdir -p /media/mmcblk0p1/lvgl-py
+cp ~/lvpy/lib/python3*/site-packages/lvgl.*.so main.py /media/mmcblk0p1/lvgl-py/
+mount -o remount,ro /media/mmcblk0p1
 apk del python3-dev build-base linux-headers
 lbu commit -d
 ```
@@ -355,5 +355,5 @@ lbu commit -d
 After a reboot, run it with the system Python:
 
 ```sh
-PYTHONPATH=/media/mmcblk1p1/lvgl-py python3 /media/mmcblk1p1/lvgl-py/main.py
+PYTHONPATH=/media/mmcblk0p1/lvgl-py python3 /media/mmcblk0p1/lvgl-py/main.py
 ```

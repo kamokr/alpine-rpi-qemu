@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Boot the SD card image made by make-image.sh in QEMU, to check it before
 # writing it to a card. Usage: ./run-image.sh [image]   (default: data/sdcard.img)
-# The card shows up as mmcblk0, as on a real Pi 4 (run.sh: mmcblk1).
 # The image is not changed: everything the guest writes is dropped on exit.
 
 set -euo pipefail
@@ -28,7 +27,7 @@ case "${1:-}" in
 esac
 IMG="${1:-$DATA/sdcard.img}"
 
-for cmd in partx mcopy fdtput qemu-system-aarch64; do
+for cmd in partx mcopy qemu-system-aarch64; do
 	command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
 done
 [ -f "$IMG" ] || die "$IMG not found, run ./make-image.sh first"
@@ -42,13 +41,6 @@ step "Extracting kernel and initramfs from $IMG"
 FAT="$IMG@@$(( $(partx -g -o START -n 1 "$IMG") * 512 ))"
 mcopy -n -i "$FAT" ::boot/vmlinuz-rpi ::boot/initramfs-rpi "$WORK/"
 
-# Linux numbers SD controllers by these aliases. A real Pi 4 has the card on emmc2
-# (mmc0), QEMU has it on mmcnr (mmc1). Swap them so the card becomes mmcblk0.
-step "Swapping mmc0 and mmc1 in a copy of the device tree"
-cp "$DTB_QEMU" "$WORK/pi.dtb"
-fdtput -t s "$WORK/pi.dtb" /aliases mmc0 /soc/mmcnr@7e300000
-fdtput -t s "$WORK/pi.dtb" /aliases mmc1 /emmc2bus/mmc@7e340000
-
 step "Starting QEMU (SSH: ./ssh.sh, monitor on telnet localhost:4444); changes are not saved"
 qemu-system-aarch64 \
   -accel tcg,thread=multi \
@@ -57,7 +49,7 @@ qemu-system-aarch64 \
   -m 2G \
   -kernel "$WORK/vmlinuz-rpi" \
   -initrd "$WORK/initramfs-rpi" \
-  -dtb "$WORK/pi.dtb" \
+  -dtb "$DTB_QEMU" \
   -append "console=ttyAMA1,115200 console=tty1 modules=loop,squashfs,sd-mod,usb-storage usbdelay=5 modloop_verify=no logo.nologo" \
   -display gtk \
   -serial stdio \
