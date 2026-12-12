@@ -108,8 +108,22 @@ sudo dd if=data/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress   # eras
 ```
 
 To check the image in QEMU before writing it, run `./run-image.sh` (not while `run.sh`
-is running: both use the same ports). `./ssh.sh` connects to it as usual. Nothing the
-guest writes is saved to the image.
+is running: both use the same ports). `./ssh.sh` connects to it as usual.
+
+**Changes made under `run-image.sh` are lost when QEMU exits, even after
+`lbu commit -d`**: the image is attached as a temporary snapshot. To change the image,
+boot the QEMU disk with `./run.sh`, make the change there and rebuild the image. For
+example, to set the hostname, in the guest:
+
+```sh
+echo mypi > /etc/hostname
+hostname -F /etc/hostname   # apply now; lbu names its file after the current hostname
+lbu commit -d               # -d also removes the file saved under the old name
+poweroff
+```
+
+Then run `./make-image.sh` on the host. On a real Pi, `lbu commit -d` writes straight to
+the SD card.
 
 The script needs `python3`, but not root. The image contains the guest's SSH host keys,
 so don't publish it.
